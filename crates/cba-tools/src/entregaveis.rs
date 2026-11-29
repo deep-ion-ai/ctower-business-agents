@@ -1656,8 +1656,13 @@ pub fn vista_da_demanda(
             destino: h.destino,
             padrao: config.padrao.as_deref() == Some(t.id),
             indisponivel: (t.geracao == Geracao::App).then(|| {
-                "Montado pelo app, sem IA: a montagem na demanda chega numa próxima versão."
-                    .to_owned()
+                if t.da_funcionalidade() {
+                    "Montado pelo app, sem IA, a partir do mapa: gere a versão inicial ou \
+                     proponha a atualização na Documentação do mapa."
+                } else {
+                    "Montado pelo app, sem IA: a montagem na demanda chega numa próxima versão."
+                }
+                .to_owned()
             }),
         })
         .collect();
