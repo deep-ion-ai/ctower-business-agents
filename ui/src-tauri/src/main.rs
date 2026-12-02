@@ -36,6 +36,7 @@ mod base;
 mod cli;
 mod clones;
 mod cobertura;
+mod codigo_da_sessao;
 mod conducao;
 mod conexoes;
 mod configuracoes;

@@ -4,6 +4,7 @@ import { Alerta, EstadoVazio, Secao, Selo } from "./componentes";
 import { rastreadorComConexao } from "./conexoes";
 import { BancosDoProjeto } from "./BancosDoProjeto";
 import { DestinoDocumentacao } from "./DestinoDocumentacao";
+import { AtualizarCodigo } from "./AtualizarCodigo";
 import { MascaraDaDemanda } from "./MascaraDaDemanda";
 import { SeletorConexao } from "./SeletorConexao";
 import type { PropsConfigProjeto } from "./ConfigProjeto";
@@ -51,7 +52,7 @@ type Edicao =
 
 /**
  * Aba “Código e demandas” (#192): os repositórios de código, com o acesso conferido
- * sozinho ao abrir a página, de onde vêm as demandas (origem em pílulas, campos
+ * sozinho ao abrir a página, se o código é atualizado ao iniciar a sessão (#434), de onde vêm as demandas (origem em pílulas, campos
  * essenciais, “Mais opções” e “Testar conexão”), se os dados pessoais da demanda saem
  * mascarados na exportação (#454), onde a documentação é publicada (#274) e os bancos de dados que as análises podem consultar (#440).
  */
@@ -59,6 +60,7 @@ export function AbaCodigoDemandas(props: PropsConfigProjeto) {
   return (
     <div className="aba-codigo">
       <RepositoriosDeCodigo {...props} />
+      <AtualizarCodigo {...props} />
       <Demandas {...props} />
       <MascaraDaDemanda {...props} />
       <DestinoDocumentacao {...props} />
