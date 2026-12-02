@@ -29,11 +29,13 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use cba_core::ambiente::Ambiente;
+use cba_core::analise::{Analise, EstadoAfirmacao, EstadoAnalise, Fluxo};
 use cba_core::documentos_vivos::{
     DocumentosVivos, Dono, EstadoDocumento, NovaProposta, sem_historico,
 };
 use cba_core::funcionalidades::{Funcionalidade, MapaFuncionalidades, SituacaoFuncionalidade};
-use cba_docs::entregaveis::{self, Geracao, TipoCampo, TipoEntregavel};
+use cba_core::requisito::Fundamento;
+use cba_docs::entregaveis::{self, CicloDeVida, Geracao, TipoCampo, TipoEntregavel};
 
 use cba_index::Metodologia;
 use cba_kb::frontmatter::{FrontmatterRegra, StatusRegra};
@@ -68,6 +70,10 @@ pub struct ColunaDeDocumentacao {
     pub nome: &'static str,
     /// Montado pelo app na hora ou redigido pelo agente numa sessão.
     pub geracao: Geracao,
+    /// A versão inicial só sai com regras da base ligadas à funcionalidade: o
+    /// tipo registra pelo esquema e cada etapa cita uma regra
+    /// ([`registro_pelo_esquema`]).
+    pub exige_regras: bool,
 }
 
 impl From<&'static TipoEntregavel> for ColunaDeDocumentacao {
@@ -76,6 +82,7 @@ impl From<&'static TipoEntregavel> for ColunaDeDocumentacao {
             tipo: t.id,
             nome: t.nome,
             geracao: t.geracao,
+            exige_regras: registro_pelo_esquema(t),
         }
     }
 }
@@ -89,8 +96,21 @@ pub struct LinhaDeDocumentacao {
     pub area: String,
     pub area_nome: String,
     pub situacao: SituacaoFuncionalidade,
+    /// Regras da base ligadas à funcionalidade (as que a versão inicial cita).
+    pub regras: usize,
+    /// A explicação foi aprovada: o documento negocial está vinculado. É dela que
+    /// saem as regras; sem regras, a tela diz o que falta.
+    pub explicada: bool,
     /// Na ordem das colunas.
     pub documentos: Vec<DocumentoDoTipo>,
+}
+
+/// Tipo habilitado sem geração ainda.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TipoEmBreve {
+    pub tipo: &'static str,
+    pub nome: &'static str,
 }
 
 /// A visão "Documentação" do mapa.
@@ -99,6 +119,9 @@ pub struct LinhaDeDocumentacao {
 pub struct TabelaDeDocumentacao {
     pub metodologia: Metodologia,
     pub colunas: Vec<ColunaDeDocumentacao>,
+    /// Documentos vivos habilitados que o app ainda não gera: não viram coluna, a
+    /// tela os cita à parte (#499).
+    pub em_breve: Vec<TipoEmBreve>,
     pub linhas: Vec<LinhaDeDocumentacao>,
     /// Uma por coluna, contada sobre as células.
     pub cobertura: Vec<CoberturaDoTipo>,
@@ -111,6 +134,7 @@ pub fn montar_tabela(
     mapa: &MapaFuncionalidades,
     documentos: &DocumentosVivos,
 ) -> TabelaDeDocumentacao {
+    let regras = regras_da_base(ambiente);
     let config = entregaveis::efetiva(ambiente.projeto.entregaveis.as_ref());
     let tipos = entregaveis::vivos_da_funcionalidade(&config);
     let ids: Vec<&str> = tipos.iter().map(|t| t.id).collect();
@@ -124,13 +148,29 @@ pub fn montar_tabela(
             area: f.area.clone(),
             area_nome: f.area_nome.clone(),
             situacao: f.situacao,
+            regras: regras_da_funcionalidade(&regras, f).len(),
+            explicada: f.documento_negocial().is_some(),
             documentos: documentos_da_funcionalidade(&ambiente.escopo, documentos, f, &ids),
         })
         .collect();
     let cobertura = cobertura_por_tipo(&colunas, &linhas);
+    let em_breve = entregaveis::CATALOGO
+        .iter()
+        .filter(|t| {
+            t.ciclo == CicloDeVida::Vivo
+                && !t.disponivel
+                && config.habilitado(t.id).is_some()
+                && !ids.contains(&t.id)
+        })
+        .map(|t| TipoEmBreve {
+            tipo: t.id,
+            nome: t.nome,
+        })
+        .collect();
     TabelaDeDocumentacao {
         metodologia: config.metodologia,
         colunas,
+        em_breve,
         linhas,
         cobertura,
     }
@@ -156,6 +196,41 @@ pub struct RegraDaFuncionalidade {
     pub status: StatusRegra,
     /// Arquivos das evidências.
     pub arquivos: Vec<String>,
+    /// As evidências, com o intervalo de linhas, em ordem de arquivo e linha.
+    pub evidencias: Vec<cba_kb::frontmatter::Evidencia>,
+}
+
+/// Afirmação de dados pessoais ou de requisito não funcional de uma análise
+/// aprovada da funcionalidade: um item da especificação suplementar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemSuplementar {
+    /// `A-0012/3`.
+    pub origem: String,
+    pub texto: String,
+    /// Uma evidência mudou e a afirmação precisa ser revista.
+    pub a_revalidar: bool,
+    /// `(arquivo, início, fim)`, na ordem registrada.
+    pub evidencias: Vec<(String, u32, u32)>,
+}
+
+/// Cenário de teste registrado para a funcionalidade: um cenário do `.feature`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CenarioDaFuncionalidade {
+    /// `CT-0007`.
+    pub id: String,
+    pub numero: u32,
+    pub titulo: String,
+    pub dado: String,
+    pub quando: String,
+    pub entao: String,
+    /// As regras de que o cenário foi derivado.
+    pub regras: Vec<String>,
+    /// Depende de uma pergunta em aberto.
+    pub a_confirmar: bool,
+    /// Arquivos das evidências do cenário.
+    pub arquivos: Vec<String>,
 }
 
 /// De onde a versão inicial sai: o tipo, a funcionalidade e as regras.
@@ -165,6 +240,11 @@ pub struct Contexto {
     pub funcionalidade: Funcionalidade,
     /// Em ordem de identificador; sem as obsoletas.
     pub regras: Vec<RegraDaFuncionalidade>,
+    /// Só na especificação suplementar: a seção de dados pessoais e requisitos
+    /// não funcionais das análises aprovadas da funcionalidade.
+    pub suplementar: Vec<ItemSuplementar>,
+    /// Só nos cenários `.feature`: os cenários registrados, em ordem de `CT`.
+    pub cenarios: Vec<CenarioDaFuncionalidade>,
 }
 
 /// O texto da seção "Enunciado" do corpo de uma regra, sem as chamadas de nota.
@@ -214,7 +294,7 @@ fn regras_da_base(ambiente: &Ambiente) -> Vec<(FrontmatterRegra, String)> {
 /// As regras ligadas à funcionalidade: pelo vínculo da regra (#287) ou por uma
 /// evidência num arquivo dos pontos de entrada. As obsoletas ficam de fora.
 fn regras_da_funcionalidade(
-    regras: Vec<(FrontmatterRegra, String)>,
+    regras: &[(FrontmatterRegra, String)],
     f: &Funcionalidade,
 ) -> Vec<RegraDaFuncionalidade> {
     let arquivos: BTreeSet<&str> = f
@@ -223,7 +303,7 @@ fn regras_da_funcionalidade(
         .map(|p| p.evidencia.arquivo.as_str())
         .collect();
     let mut saida: Vec<RegraDaFuncionalidade> = regras
-        .into_iter()
+        .iter()
         .filter(|(r, _)| r.status != StatusRegra::Obsoleta)
         .filter(|(r, _)| {
             r.funcionalidades.contains(&f.id)
@@ -236,12 +316,22 @@ fn regras_da_funcionalidade(
                 r.evidencias.iter().map(|e| e.arquivo.to_string()).collect();
             arquivos.sort();
             arquivos.dedup();
+            let mut evidencias = r.evidencias.clone();
+            evidencias.sort_by(|a, b| {
+                (a.arquivo.as_str(), a.linhas.inicio, a.linhas.fim).cmp(&(
+                    b.arquivo.as_str(),
+                    b.linhas.inicio,
+                    b.linhas.fim,
+                ))
+            });
+            evidencias.dedup_by(|a, b| a.arquivo == b.arquivo && a.linhas == b.linhas);
             RegraDaFuncionalidade {
                 id: r.id.to_string(),
-                titulo: r.titulo,
-                enunciado,
+                titulo: r.titulo.clone(),
+                enunciado: enunciado.clone(),
                 status: r.status,
                 arquivos,
+                evidencias,
             }
         })
         .collect();
@@ -296,12 +386,136 @@ pub fn contexto(
     let tipo = tipo_da_funcionalidade(tipo)?;
     let mapa = MapaFuncionalidades::carregar(&ambiente.kb).map_err(interno)?;
     let f = aberta(&mapa, funcionalidade)?;
-    let regras = regras_da_funcionalidade(regras_da_base(ambiente), &f);
+    let regras = regras_da_funcionalidade(&regras_da_base(ambiente), &f);
+    let (suplementar, cenarios) = match tipo.id {
+        entregaveis::ESPECIFICACAO_SUPLEMENTAR => {
+            let analises: Vec<Analise> = analises_aprovadas(ambiente)?
+                .into_iter()
+                .filter(|a| da_funcionalidade(ambiente, a, &f))
+                .collect();
+            (itens_suplementares(&analises), Vec::new())
+        }
+        entregaveis::CENARIOS_FEATURE => {
+            let analises = analises_aprovadas(ambiente)?;
+            (
+                Vec::new(),
+                cenarios_da_funcionalidade(ambiente, &analises, &f, &regras),
+            )
+        }
+        _ => (Vec::new(), Vec::new()),
+    };
     Ok(Contexto {
         tipo,
         funcionalidade: f,
         regras,
+        suplementar,
+        cenarios,
     })
+}
+
+/// As análises aprovadas do projeto, em ordem de identificador.
+fn analises_aprovadas(ambiente: &Ambiente) -> Result<Vec<Analise>, ErroFerramenta> {
+    let mut lista: Vec<Analise> = ambiente
+        .analises
+        .listar()
+        .map_err(interno)?
+        .into_iter()
+        .filter(|a| a.estado == EstadoAnalise::Aprovada)
+        .collect();
+    lista.sort_by_key(|a| a.id.to_string());
+    Ok(lista)
+}
+
+/// A análise é da funcionalidade: o documento a liga a ela (o vínculo
+/// confirmado na aprovação) ou a sessão foi aberta por ela.
+fn da_funcionalidade(ambiente: &Ambiente, a: &Analise, f: &Funcionalidade) -> bool {
+    a.funcionalidade.as_ref() == Some(&f.id)
+        || crate::vinculo::do_documento(&ambiente.kb, a).contains(&f.id)
+}
+
+/// As afirmações da seção "Dados pessoais e requisitos não funcionais" das
+/// análises, sem as incorretas e sem repetir o mesmo texto.
+fn itens_suplementares(analises: &[Analise]) -> Vec<ItemSuplementar> {
+    let mut itens: Vec<ItemSuplementar> = Vec::new();
+    for a in analises {
+        let mut afirmacoes: Vec<_> = a
+            .afirmacoes
+            .iter()
+            .filter(|x| x.secao == cba_docs::DADOS_PESSOAIS_E_RNF)
+            .filter(|x| !matches!(x.estado, EstadoAfirmacao::Incorreta { .. }))
+            .collect();
+        afirmacoes.sort_by_key(|x| x.numero);
+        for x in afirmacoes {
+            let texto = em_uma_linha(&x.texto);
+            if texto.is_empty() || itens.iter().any(|i| i.texto == texto) {
+                continue;
+            }
+            itens.push(ItemSuplementar {
+                origem: format!("{}/{}", a.id, x.numero),
+                texto,
+                a_revalidar: x.estado == EstadoAfirmacao::ARevalidar,
+                evidencias: x
+                    .evidencias
+                    .iter()
+                    .map(|e| (e.arquivo.to_string(), e.linhas.inicio, e.linhas.fim))
+                    .collect(),
+            });
+        }
+    }
+    itens
+}
+
+/// Os cenários não descartados das análises de cenários aprovadas que são da
+/// funcionalidade ou que partem de uma regra dela, em ordem de `CT` e sem
+/// repetir.
+fn cenarios_da_funcionalidade(
+    ambiente: &Ambiente,
+    analises: &[Analise],
+    f: &Funcionalidade,
+    regras: &[RegraDaFuncionalidade],
+) -> Vec<CenarioDaFuncionalidade> {
+    let mut saida: Vec<CenarioDaFuncionalidade> = Vec::new();
+    for a in analises.iter().filter(|a| a.fluxo == Fluxo::Cenarios) {
+        let da_f = da_funcionalidade(ambiente, a, f);
+        for c in a.cenarios.iter().filter(|c| c.no_documento()) {
+            let ids: Vec<String> = c
+                .fundamentos
+                .iter()
+                .filter_map(|fu| match fu {
+                    Fundamento::Regra { id, .. } => Some(id.to_string()),
+                    Fundamento::Afirmacao { .. } => None,
+                })
+                .collect();
+            let de_regra_da_f = ids.iter().any(|id| regras.iter().any(|r| &r.id == id));
+            if !(da_f || de_regra_da_f) || saida.iter().any(|s| s.numero == c.id.numero()) {
+                continue;
+            }
+            let mut arquivos: Vec<String> = c
+                .evidencias()
+                .iter()
+                .map(|e| e.arquivo.to_string())
+                .collect();
+            arquivos.sort();
+            arquivos.dedup();
+            saida.push(CenarioDaFuncionalidade {
+                id: c.id.to_string(),
+                numero: c.id.numero(),
+                titulo: em_uma_linha(&c.texto.titulo),
+                dado: em_uma_linha(&c.texto.passos.dado),
+                quando: em_uma_linha(&c.texto.passos.quando),
+                entao: em_uma_linha(&c.texto.passos.entao),
+                regras: ids,
+                a_confirmar: c.a_confirmar(),
+                arquivos,
+            });
+        }
+    }
+    saida.sort_by_key(|c| c.numero);
+    saida
+}
+
+fn em_uma_linha(texto: &str) -> String {
+    texto.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 impl Contexto {
@@ -317,6 +531,12 @@ impl Contexto {
             .collect();
         for r in &self.regras {
             arquivos.extend(r.arquivos.iter().cloned());
+        }
+        for i in &self.suplementar {
+            arquivos.extend(i.evidencias.iter().map(|(a, _, _)| a.clone()));
+        }
+        for c in &self.cenarios {
+            arquivos.extend(c.arquivos.iter().cloned());
         }
         arquivos.into_iter().collect()
     }
@@ -404,22 +624,194 @@ fn contexto_em_markdown(c: &Contexto, titulo: &str) -> String {
     t
 }
 
-/// A versão inicial montada pelo app, sem IA, para os tipos
-/// [`Geracao::App`]: as seções do tipo preenchidas com o que o mapa e a base
-/// sustentam. Determinística: o mesmo mapa e as mesmas regras dão o mesmo
-/// texto. Os montadores próprios de cada tipo (catálogo de regras,
-/// especificação suplementar, cenários `.feature`, #481) entram aqui.
+/// A versão montada pelo app, sem IA, para os tipos [`Geracao::App`]:
+/// determinística, o mesmo mapa, as mesmas regras e as mesmas análises dão o
+/// mesmo texto. Cada tipo tem o seu montador (#481):
+///
+/// - **catálogo de regras**: as regras confirmadas da funcionalidade,
+///   numeradas (`RN01`…) em ordem de identificador, com o enunciado e as
+///   evidências; as a revalidar ficam listadas à parte, fora da numeração;
+/// - **especificação suplementar**: as afirmações de dados pessoais e de
+///   requisitos não funcionais das análises aprovadas da funcionalidade, com a
+///   origem e as evidências, mais os dados que ela lê e grava;
+/// - **cenários `.feature`**: os cenários de teste registrados, em Gherkin
+///   (`# language: pt`), com as tags do cenário e das regras.
+///
+/// Os demais tipos do app saem com o contexto do mapa e das regras.
 pub fn montar(c: &Contexto) -> String {
     let f = &c.funcionalidade;
     let mut t = format!("# {}: {}\n\n", c.tipo.nome, f.nome);
+    let fontes = match c.tipo.id {
+        entregaveis::ESPECIFICACAO_SUPLEMENTAR => {
+            "do mapa de funcionalidades ({id}) e das análises aprovadas da funcionalidade"
+        }
+        entregaveis::CENARIOS_FEATURE => {
+            "do mapa de funcionalidades ({id}) e dos cenários de teste registrados"
+        }
+        _ => "do mapa de funcionalidades ({id}) e das regras da base",
+    };
     let _ = writeln!(
         t,
-        "> {MUDANCAS_DA_VERSAO_INICIAL}, a partir do mapa de funcionalidades ({}) e das \
-         regras da base.\n",
-        f.id
+        "> {MUDANCAS_DA_VERSAO_INICIAL}, a partir {}.\n",
+        fontes.replace("{id}", &f.id.to_string())
     );
-    t.push_str(&contexto_em_markdown(c, "##"));
+    match c.tipo.id {
+        entregaveis::CATALOGO_REGRAS => montar_catalogo_de_regras(c, &mut t),
+        entregaveis::ESPECIFICACAO_SUPLEMENTAR => montar_suplementar(c, &mut t),
+        entregaveis::CENARIOS_FEATURE => montar_feature(c, &mut t),
+        _ => t.push_str(&contexto_em_markdown(c, "##")),
+    }
+    let mut t = t.trim_end().to_owned();
+    t.push('\n');
     t
+}
+
+/// "## Funcionalidade" com o identificador, o nome, a área e a descrição.
+fn secao_da_funcionalidade(f: &Funcionalidade, t: &mut String) {
+    let _ = writeln!(t, "## Funcionalidade\n");
+    let _ = writeln!(t, "- **Identificador:** {}", f.id);
+    let _ = writeln!(t, "- **Nome:** {}", f.nome);
+    let _ = writeln!(t, "- **Área:** {}", f.area_nome);
+    let descricao = f.descricao.trim();
+    if !descricao.is_empty() {
+        let _ = writeln!(t, "\n{descricao}");
+    }
+    t.push('\n');
+}
+
+fn linhas_da_evidencia(arquivo: &str, inicio: u32, fim: u32) -> String {
+    if inicio == fim {
+        format!("`{arquivo}`, linha {inicio}")
+    } else {
+        format!("`{arquivo}`, linhas {inicio}-{fim}")
+    }
+}
+
+fn montar_catalogo_de_regras(c: &Contexto, t: &mut String) {
+    secao_da_funcionalidade(&c.funcionalidade, t);
+    let _ = writeln!(t, "## Regras de negócio\n");
+    let confirmadas: Vec<&RegraDaFuncionalidade> = c
+        .regras
+        .iter()
+        .filter(|r| r.status == StatusRegra::Confirmada)
+        .collect();
+    if confirmadas.is_empty() {
+        let _ = writeln!(
+            t,
+            "_Nenhuma regra confirmada ligada a esta funcionalidade._\n"
+        );
+    }
+    for (i, r) in confirmadas.iter().enumerate() {
+        let _ = writeln!(t, "### RN{:02}. {}\n", i + 1, r.titulo.trim());
+        let _ = writeln!(t, "**Identificador:** {}\n", r.id);
+        let _ = writeln!(t, "{}\n", r.enunciado);
+        if r.evidencias.is_empty() {
+            let _ = writeln!(t, "**Evidências:** nenhuma evidência no código.\n");
+        } else {
+            let _ = writeln!(t, "**Evidências:**\n");
+            for e in &r.evidencias {
+                let _ = writeln!(
+                    t,
+                    "- {}",
+                    linhas_da_evidencia(e.arquivo.as_str(), e.linhas.inicio, e.linhas.fim)
+                );
+            }
+            t.push('\n');
+        }
+    }
+    let a_revalidar: Vec<&RegraDaFuncionalidade> = c
+        .regras
+        .iter()
+        .filter(|r| r.status == StatusRegra::ARevalidar)
+        .collect();
+    if !a_revalidar.is_empty() {
+        let _ = writeln!(t, "## Regras a revalidar\n");
+        let _ = writeln!(
+            t,
+            "Ficam fora do catálogo até a revalidação: o código citado mudou.\n"
+        );
+        for r in a_revalidar {
+            let _ = writeln!(t, "- **{}**: {}", r.id, r.titulo.trim());
+        }
+        t.push('\n');
+    }
+}
+
+fn montar_suplementar(c: &Contexto, t: &mut String) {
+    let f = &c.funcionalidade;
+    secao_da_funcionalidade(f, t);
+    let _ = writeln!(t, "## Dados pessoais e requisitos não funcionais\n");
+    if c.suplementar.is_empty() {
+        let _ = writeln!(
+            t,
+            "_Nenhuma afirmação de dados pessoais ou de requisito não funcional nas análises \
+             aprovadas desta funcionalidade._\n"
+        );
+    }
+    for i in &c.suplementar {
+        let revalidar = if i.a_revalidar { "; a revalidar" } else { "" };
+        let _ = writeln!(t, "- {} _({}{revalidar})_", i.texto, i.origem);
+        for (arquivo, inicio, fim) in &i.evidencias {
+            let _ = writeln!(
+                t,
+                "  - Evidência: {}",
+                linhas_da_evidencia(arquivo, *inicio, *fim)
+            );
+        }
+    }
+    if !c.suplementar.is_empty() {
+        t.push('\n');
+    }
+    let _ = writeln!(t, "## Dados tratados\n");
+    let _ = writeln!(t, "### Dados lidos\n");
+    t.push_str(&lista(&f.dados_lidos, "Nenhum dado lido registrado."));
+    let _ = writeln!(t, "\n### Dados gravados\n");
+    t.push_str(&lista(&f.dados_gravados, "Nenhum dado gravado registrado."));
+    let _ = writeln!(t, "\n## Regras de negócio\n");
+    let regras: Vec<String> = c
+        .regras
+        .iter()
+        .map(|r| format!("**{}**: {}", r.id, r.titulo.trim()))
+        .collect();
+    t.push_str(&lista(
+        &regras,
+        "Nenhuma regra da base ligada a esta funcionalidade.",
+    ));
+}
+
+fn montar_feature(c: &Contexto, t: &mut String) {
+    let f = &c.funcionalidade;
+    secao_da_funcionalidade(f, t);
+    let _ = writeln!(t, "## Cenários\n");
+    if c.cenarios.is_empty() {
+        let _ = writeln!(
+            t,
+            "_Nenhum cenário de teste registrado para esta funcionalidade: gere os \
+             cenários a partir das regras e aprove a análise._"
+        );
+        return;
+    }
+    let _ = writeln!(t, "```gherkin");
+    let _ = writeln!(t, "# language: pt");
+    let _ = writeln!(t, "Funcionalidade: {}", em_uma_linha(&f.nome));
+    let descricao = em_uma_linha(&f.descricao);
+    if !descricao.is_empty() {
+        let _ = writeln!(t, "  {descricao}");
+    }
+    for cen in &c.cenarios {
+        let mut tags = vec![format!("@{}", cen.id)];
+        tags.extend(cen.regras.iter().map(|r| format!("@{r}")));
+        if cen.a_confirmar {
+            tags.push("@a-confirmar".into());
+        }
+        let _ = writeln!(t);
+        let _ = writeln!(t, "  {}", tags.join(" "));
+        let _ = writeln!(t, "  Cenário: {}", cen.titulo);
+        let _ = writeln!(t, "    Dado {}", cen.dado);
+        let _ = writeln!(t, "    Quando {}", cen.quando);
+        let _ = writeln!(t, "    Então {}", cen.entao);
+    }
+    let _ = writeln!(t, "```");
 }
 
 // ---------------------------------------------------------------------------
@@ -677,6 +1069,15 @@ pub enum ItemDoLote {
     },
 }
 
+/// Por que uma funcionalidade sem regras fica fora do lote de um tipo que as exige.
+fn sem_regras(t: &TipoEntregavel) -> String {
+    format!(
+        "sem regras de negócio na base: cada etapa de {} cita uma regra. Explique a \
+         funcionalidade e aprove a análise antes",
+        t.nome
+    )
+}
+
 /// Resultado da geração em lote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -709,6 +1110,9 @@ pub fn gerar_em_lote(
     }
     let mapa = MapaFuncionalidades::carregar(&ambiente.kb).map_err(interno)?;
     let estado = DocumentosVivos::carregar(&ambiente.kb)?;
+    // Só os tipos registrados pelo esquema dependem das regras: sem elas, a
+    // sessão do agente abriria para ser recusada no registro.
+    let regras = registro_pelo_esquema(t).then(|| regras_da_base(ambiente));
     let mut vistas = BTreeSet::new();
     let mut itens = Vec::new();
     for texto in funcionalidades {
@@ -741,6 +1145,12 @@ pub fn gerar_em_lote(
                 "já tem o documento ({}): um documento vivo nunca é recriado",
                 d.estado.rotulo()
             )));
+            continue;
+        }
+        if let Some(regras) = &regras
+            && regras_da_funcionalidade(regras, &f).is_empty()
+        {
+            itens.push(pulada(sem_regras(t)));
             continue;
         }
         let item = match t.geracao {
