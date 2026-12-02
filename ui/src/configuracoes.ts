@@ -46,6 +46,8 @@ export interface ProjetoConfig {
   ambienteTeste?: AmbienteTeste | null;
   /** Dados pessoais do texto da demanda mascarados ao exportar e publicar (#454); ausente = ligado. */
   mascararDemanda?: boolean;
+  /** Atualiza o código ao iniciar a sessão de uma análise nova (#434); ausente = ligado. */
+  atualizarCodigo?: boolean;
 }
 
 export interface Configuracoes {
@@ -222,6 +224,7 @@ export interface ApiConfiguracoes
   salvarLeitura(ajuste: AjusteLeitura): Promise<ProjetoCadastrado>;
   /** Liga ou desliga a máscara dos dados pessoais da demanda (#454); devolve o valor gravado. */
   salvarMascararDemanda?(projeto: string, ligado: boolean): Promise<boolean>;
+  salvarAtualizarCodigo?(projeto: string, ligado: boolean): Promise<boolean>;
   /** Catálogo de entregáveis, predefinições e a configuração que vale no projeto (#460). */
   entregaveisDoProjeto?(projeto: string): Promise<EntregaveisDoProjeto>;
   /** Grava os entregáveis do projeto; devolve o que foi gravado (já normalizado). */
@@ -264,6 +267,8 @@ export const apiConfiguracoesTauri: ApiConfiguracoes = {
   salvarLeitura: (ajuste) => invoke("salvar_leitura_app", { ajuste }),
   salvarMascararDemanda: (projeto, ligado) =>
     invoke("salvar_mascarar_demanda_app", { projeto, ligado }),
+  salvarAtualizarCodigo: (projeto, ligado) =>
+    invoke("salvar_atualizar_codigo_app", { projeto, ligado }),
   entregaveisDoProjeto: (projeto) => invoke("entregaveis_projeto_app", { projeto }),
   salvarEntregaveis: (projeto, entregaveis) =>
     invoke("salvar_entregaveis_app", { projeto, entregaveis }),

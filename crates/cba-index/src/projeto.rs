@@ -60,6 +60,11 @@ pub struct Projeto {
     /// local guarda sempre o texto original.
     #[serde(default = "ligado", skip_serializing_if = "e_ligado")]
     pub mascarar_demanda: bool,
+    /// Atualiza os clones dos repositórios de código (só fast-forward) ao iniciar
+    /// uma sessão nova do agente numa análise nova (#434). Ligado por padrão;
+    /// desligado, o código fica como está na pasta.
+    #[serde(default = "ligado", skip_serializing_if = "e_ligado")]
+    pub atualizar_codigo: bool,
     /// Padrões (expressões regulares) das chaves de issue nas mensagens de commit
     /// (#450), para o histórico do trecho ligar o commit à demanda que o pediu.
     /// Vazio: [`PADROES_DE_CHAVE`]. Com grupo de captura, a chave é o primeiro
@@ -122,6 +127,7 @@ impl Projeto {
             ambiente_teste: None,
             bancos: Vec::new(),
             mascarar_demanda: true,
+            atualizar_codigo: true,
             padroes_de_chave: Vec::new(),
             entregaveis: None,
         };

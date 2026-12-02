@@ -102,6 +102,7 @@ mod banco_conectado;
 pub mod cenarios;
 pub mod ciclo;
 pub mod cobertura;
+pub mod codigo_da_sessao;
 mod comum;
 pub mod conducao;
 pub mod conhecimento;
