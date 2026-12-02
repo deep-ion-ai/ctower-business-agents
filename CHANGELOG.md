@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.0](https://github.com/deep-ion-ai/ctower-business-agents/compare/v0.13.0...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* **entregaveis:** entregáveis na página da funcionalidade e painéis à vista ([a0ed689](https://github.com/deep-ion-ai/ctower-business-agents/commit/a0ed689753f62698879f9bc9ad6a4652db0a294b)), closes [#499](https://github.com/deep-ion-ai/ctower-business-agents/issues/499)
+* **entregaveis:** especificação suplementar, cenários .feature e catálogo de regras montados pelo app ([7d5bd84](https://github.com/deep-ion-ai/ctower-business-agents/commit/7d5bd847e962bb94e89e3d98e5402c02e8572329))
+* **entregaveis:** especificação suplementar, cenários .feature e catálogo de regras montados pelo app ([deb0d1f](https://github.com/deep-ion-ai/ctower-business-agents/commit/deb0d1fdb3e06ee40b54dc888ce4cd8f556cab46)), closes [#481](https://github.com/deep-ion-ai/ctower-business-agents/issues/481)
+* **entregaveis:** tela Documentação com filtros, pré-requisitos, gaveta do lote e revisão em aba ([18706bd](https://github.com/deep-ion-ai/ctower-business-agents/commit/18706bd4e7f9d60a295b8b228acbfbeb75ea576d)), closes [#499](https://github.com/deep-ion-ai/ctower-business-agents/issues/499)
+* **repos:** atualizar os repositórios de código ao iniciar a sessão de uma análise nova ([9378dee](https://github.com/deep-ion-ai/ctower-business-agents/commit/9378dee329591a51be54ba2122ec97fdb155467a))
+* **repos:** atualizar os repositórios de código ao iniciar a sessão de uma análise nova ([3c5e8c6](https://github.com/deep-ion-ai/ctower-business-agents/commit/3c5e8c65dcf02da609ccd555752cdfb78dab7841)), closes [#434](https://github.com/deep-ion-ai/ctower-business-agents/issues/434)
+
+
+### Bug Fixes
+
+* **aprovacao:** avisa o mapa depois de gravar o que a aprovação liga às funcionalidades ([98723c2](https://github.com/deep-ion-ai/ctower-business-agents/commit/98723c29c6eb2062c37c31e304bbdcfd0f42ef75)), closes [#499](https://github.com/deep-ion-ai/ctower-business-agents/issues/499)
+* **aprovacao:** passo numerado não vira o título "1" da regra ([ef60313](https://github.com/deep-ion-ai/ctower-business-agents/commit/ef60313c2e9730982d133d846c13f9a2d74f377e)), closes [#499](https://github.com/deep-ion-ai/ctower-business-agents/issues/499)
+* **entregaveis:** achados do teste de uso e nova tela Documentação ([9a7944b](https://github.com/deep-ion-ai/ctower-business-agents/commit/9a7944bb4df15175caa469c3f1432395002caba9))
+* **entregaveis:** não oferece a versão inicial do caso de uso sem regras ligadas ([e5db45c](https://github.com/deep-ion-ai/ctower-business-agents/commit/e5db45c51545dbd34239d64496d05ee0f7a697fe)), closes [#499](https://github.com/deep-ion-ai/ctower-business-agents/issues/499)
+
 ## [0.13.0](https://github.com/deep-ion-ai/ctower-business-agents/compare/v0.12.0...v0.13.0) (2026-11-28)
 
 
