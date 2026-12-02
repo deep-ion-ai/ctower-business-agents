@@ -251,18 +251,21 @@ fn validar_mudancas(mudancas: &[Mudanca]) -> Result<Vec<String>, ErroEscrita> {
         .collect()
 }
 
-/// O git de um clone, com o token só nas operações de rede.
-struct Git<'a> {
+/// O git de um clone, com o token só nas operações de rede. Também serve à
+/// atualização do código ao iniciar uma sessão ([`crate::atualizacao`]).
+pub(crate) struct Git<'a> {
     bin: &'a Path,
+    /// Prazo das operações de rede (fetch, ls-remote, push).
+    pub(crate) prazo_rede: Duration,
     /// Raiz do clone (`git rev-parse --show-toplevel`).
-    raiz: PathBuf,
+    pub(crate) raiz: PathBuf,
     forja: ForgeKind,
-    token: Option<&'a Secret>,
+    pub(crate) token: Option<&'a Secret>,
 }
 
 impl<'a> Git<'a> {
     /// Abre o clone em `pasta` e acha o remoto que aponta para `repo`.
-    fn abrir(
+    pub(crate) fn abrir(
         bin: &'a Path,
         repo: &RepositorioCodigo,
         pasta: &Path,
@@ -280,6 +283,7 @@ impl<'a> Git<'a> {
             raiz: pasta.to_path_buf(),
             forja: repo.forja,
             token,
+            prazo_rede: PRAZO_REDE,
         };
         let raiz = g
             .tentar(&["rev-parse", "--show-toplevel"])?
@@ -309,7 +313,7 @@ impl<'a> Git<'a> {
     }
 
     /// `git` na raiz do clone; com `rede`, com o token (se houver) no ambiente.
-    fn comando(&self, rede: bool) -> Command {
+    pub(crate) fn comando(&self, rede: bool) -> Command {
         let mut c = comando_git(self.bin, self.forja, if rede { self.token } else { None });
         c.current_dir(&self.raiz);
         for v in [
@@ -326,7 +330,11 @@ impl<'a> Git<'a> {
         c
     }
 
-    fn executar(&self, c: Command, prazo: Duration) -> Result<process::Output, ErroEscrita> {
+    pub(crate) fn executar(
+        &self,
+        c: Command,
+        prazo: Duration,
+    ) -> Result<process::Output, ErroEscrita> {
         process::run(c, prazo).map_err(|e| match e {
             RunError::NotFound => ErroEscrita::SemFerramenta("git"),
             RunError::Timeout(d) => ErroEscrita::Falhou(format!(
@@ -337,7 +345,7 @@ impl<'a> Git<'a> {
         })
     }
 
-    fn erro_local(&self, args: &[&str], o: &process::Output) -> ErroEscrita {
+    pub(crate) fn erro_local(&self, args: &[&str], o: &process::Output) -> ErroEscrita {
         let detalhe = cite(&String::from_utf8_lossy(&o.stderr), self.token);
         ErroEscrita::Falhou(format!(
             "git {} falhou: {}",
@@ -352,7 +360,7 @@ impl<'a> Git<'a> {
 
     /// Roda um comando local que precisa dar certo; devolve o `stdout` sem o fim
     /// de linha.
-    fn local(&self, args: &[&str]) -> Result<String, ErroEscrita> {
+    pub(crate) fn local(&self, args: &[&str]) -> Result<String, ErroEscrita> {
         let mut c = self.comando(false);
         c.args(args);
         self.saida(c, args)
@@ -368,7 +376,7 @@ impl<'a> Git<'a> {
     }
 
     /// Roda um comando local que pode falhar (`None`).
-    fn tentar(&self, args: &[&str]) -> Result<Option<String>, ErroEscrita> {
+    pub(crate) fn tentar(&self, args: &[&str]) -> Result<Option<String>, ErroEscrita> {
         let mut c = self.comando(false);
         c.args(args);
         let o = self.executar(c, PRAZO_LOCAL)?;
@@ -378,7 +386,7 @@ impl<'a> Git<'a> {
     }
 
     /// Commit de uma referência, se ela existir.
-    fn commit_de(&self, referencia: &str) -> Result<Option<String>, ErroEscrita> {
+    pub(crate) fn commit_de(&self, referencia: &str) -> Result<Option<String>, ErroEscrita> {
         self.tentar(&[
             "rev-parse",
             "--verify",
@@ -392,7 +400,7 @@ impl<'a> Git<'a> {
     }
 
     /// `a` é ancestral de `b` (ou igual).
-    fn ancestral(&self, a: &str, b: &str) -> Result<bool, ErroEscrita> {
+    pub(crate) fn ancestral(&self, a: &str, b: &str) -> Result<bool, ErroEscrita> {
         let mut c = self.comando(false);
         c.args(["merge-base", "--is-ancestor", a, b]);
         let o = self.executar(c, PRAZO_LOCAL)?;
@@ -404,11 +412,11 @@ impl<'a> Git<'a> {
     }
 
     /// Busca todas as branches do remoto (e apaga as que sumiram dele).
-    fn buscar(&self, remoto: &str) -> Result<(), ErroEscrita> {
+    pub(crate) fn buscar(&self, remoto: &str) -> Result<(), ErroEscrita> {
         let refspec = format!("+refs/heads/*:refs/remotes/{remoto}/*");
         let mut c = self.comando(true);
         c.args(["fetch", "--prune", "--no-tags", "--quiet", remoto, &refspec]);
-        let o = self.executar(c, PRAZO_REDE)?;
+        let o = self.executar(c, self.prazo_rede)?;
         if o.status.success() {
             Ok(())
         } else {
@@ -420,7 +428,11 @@ impl<'a> Git<'a> {
     }
 
     /// A branch base: a informada ou a padrão do remoto.
-    fn resolver_base(&self, remoto: &str, base: Option<&str>) -> Result<String, ErroEscrita> {
+    pub(crate) fn resolver_base(
+        &self,
+        remoto: &str,
+        base: Option<&str>,
+    ) -> Result<String, ErroEscrita> {
         if let Some(b) = base.map(str::trim).filter(|b| !b.is_empty()) {
             return Ok(b.to_string());
         }
@@ -437,7 +449,7 @@ impl<'a> Git<'a> {
         }
         let mut c = self.comando(true);
         c.args(["ls-remote", "--symref", remoto, "HEAD"]);
-        let o = self.executar(c, PRAZO_REDE)?;
+        let o = self.executar(c, self.prazo_rede)?;
         let saida = String::from_utf8_lossy(&o.stdout);
         let padrao = o.status.success().then(|| {
             saida.lines().find_map(|l| {
@@ -458,7 +470,7 @@ impl<'a> Git<'a> {
     }
 
     /// Ponta da branch base no remoto (depois do fetch).
-    fn ponta_da_base(&self, remoto: &str, base: &str) -> Result<String, ErroEscrita> {
+    pub(crate) fn ponta_da_base(&self, remoto: &str, base: &str) -> Result<String, ErroEscrita> {
         self.commit_de(&format!("refs/remotes/{remoto}/{base}"))?
             .ok_or_else(|| {
                 ErroEscrita::Invalido(format!(
@@ -470,7 +482,7 @@ impl<'a> Git<'a> {
 
     /// Arquivos com alteração não comitada (ou não rastreados) no clone; com
     /// `rastreados`, só os rastreados.
-    fn alterados(&self, so_rastreados: bool) -> Result<Vec<String>, ErroEscrita> {
+    pub(crate) fn alterados(&self, so_rastreados: bool) -> Result<Vec<String>, ErroEscrita> {
         let args = [
             "status",
             "--porcelain=v1",
@@ -504,7 +516,7 @@ impl<'a> Git<'a> {
         Ok(arquivos)
     }
 
-    fn erro_sujo(&self, arquivos: Vec<String>) -> ErroEscrita {
+    pub(crate) fn erro_sujo(&self, arquivos: Vec<String>) -> ErroEscrita {
         ErroEscrita::CloneSujo {
             pasta: self.raiz.display().to_string(),
             arquivos,
@@ -606,7 +618,7 @@ impl<'a> Git<'a> {
             remoto,
             &format!("{commit}:refs/heads/{branch}"),
         ]);
-        let o = self.executar(c, PRAZO_REDE)?;
+        let o = self.executar(c, self.prazo_rede)?;
         if o.status.success() {
             return Ok(());
         }

@@ -81,12 +81,41 @@ credential helper que vale só para aquela execução e lê o token de uma vari�
 (`CBA_GIT_TOKEN`). URL de clone com senha ou token embutido é recusada. Nenhuma execução pede nada
 no terminal (`GIT_TERMINAL_PROMPT=0`, SSH em `BatchMode`); no SSH valem as chaves do analista.
 
-Depois do clone, o app só mexe no clone do destino da documentação: atualiza para sincronizar e
-escreve numa branch própria para publicar ([Documentação publicada](#documentação-publicada-273)).
-Atualizar o código (pull) fica com o analista. A atualização (`cba_repos::escrita::atualizar_clone`)
-busca o remoto e avança a branch base local só por fast-forward: com a base no checkout, atualiza a
-pasta e recusa alterações não comitadas em arquivos rastreados; base local e remota divergentes são
-conflito, resolvido pelo analista.
+Depois do clone, o app mexe no clone do destino da documentação (atualiza para sincronizar e
+escreve numa branch própria para publicar, [Documentação publicada](#documentação-publicada-273)) e
+atualiza os clones de código ao iniciar a sessão de uma análise nova (abaixo). A atualização do
+destino (`cba_repos::escrita::atualizar_clone`) busca o remoto e avança a branch base local só por
+fast-forward: com a base no checkout, atualiza a pasta e recusa alterações não comitadas em arquivos
+rastreados; base local e remota divergentes são conflito, resolvido pelo analista.
+
+### Atualização do código ao iniciar a sessão (#434)
+
+Numa análise nova, antes da primeira conversa com o agente (terminal embutido ou Claude Desktop), o
+app atualiza todos os repositórios de código do projeto, em paralelo, com
+`cba_repos::atualizacao::atualizar_para_sessao`. Quem atualiza é o app, pelo `git` do analista e com
+o token só no ambiente do processo, como no clone; o agente continua sem mexer na pasta.
+
+- **Só fast-forward:** clone na branch cadastrada (ou na padrão do remoto) e sem alterações em
+  arquivos rastreados avança até a ponta remota. A branch do checkout e as alterações são conferidas
+  antes da rede.
+- **Nada é alterado** com alterações locais, branch divergente, clone noutra branch ou pasta
+  ausente; a sessão começa com o código como está e a tela diz o motivo ("O código não foi
+  atualizado: há alterações locais em 3 arquivos").
+- **Sem rede ou sem acesso:** a sessão começa e avisa "Não foi possível atualizar o código; a análise
+  usa o commit X de <data>". O `fetch` tem 30 s por repositório; estourou, segue sem atualizar.
+- **Quando não atualiza:** ao retomar uma sessão ou continuar uma análise (a análise grava o commit
+  nas evidências), nos terminais auxiliares (mapa, issues, entregáveis), com a preferência
+  "Atualizar o código ao iniciar uma sessão" desligada (Configurações do projeto, aba Código e
+  demandas; ligada por padrão) e com outra sessão viva (ativa ou aguardando o analista, com notícia
+  nas últimas 24 h) no mesmo projeto ou noutro projeto com as mesmas pastas.
+- **Na tela:** "Atualizando o código…" com "Pular e começar com o código atual" e, depois, uma linha
+  por repositório ("Código atualizado: 12 commits novos (abc1234 → def5678)", "Código já estava
+  atualizado" ou o aviso). Pular não interrompe o `fetch`, mas a pasta não muda depois dele.
+- **Registro:** o resultado fica no estado da análise (`codigo_da_sessao`: por repositório, a
+  situação, se atualizou, o commit usado e o anterior), sem pastas locais nem credenciais.
+- **Commit novo:** o inventário e o mapa estrutural são refeitos e as evidências revalidadas em
+  segundo plano, sem segurar a sessão, e a análise oferece "Ver o que mudou desde a última análise"
+  (#124).
 
 ## Regras que não mudam depois do cadastro
 

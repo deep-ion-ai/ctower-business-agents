@@ -29,6 +29,7 @@ use cba_kb::{CaminhoRelativo, Id, IdCenario, IdFuncionalidade, IdHistoria, IdReu
 use serde::{Deserialize, Serialize};
 
 use crate::cenarios::{Cenario, TabelaDecisao};
+use crate::codigo_da_sessao::CodigoDaSessao;
 use crate::conducao::{Conducao, Contestacao, ExecucaoWorkflow};
 use crate::consultas::{BancoLigado, ConsultaDados, EvidenciaDados};
 use crate::diagramas::Diagrama;
@@ -704,6 +705,10 @@ pub struct Analise {
     /// documento ([`crate::verificacoes`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub verificacoes: Vec<VerificacaoDados>,
+    /// Código usado pela sessão iniciada pelo app (#434): por repositório, se a
+    /// pasta foi atualizada e o commit em uso ([`crate::codigo_da_sessao`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codigo_da_sessao: Option<CodigoDaSessao>,
 }
 
 /// Operação recusada pelo modelo. As mensagens se dirigem a quem chamou (o agente
@@ -924,6 +929,7 @@ impl Analise {
             banco: None,
             consultas: Vec::new(),
             verificacoes: Vec::new(),
+            codigo_da_sessao: None,
         }
     }
 

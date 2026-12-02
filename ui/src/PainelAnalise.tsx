@@ -65,6 +65,10 @@ import type { ApiTerminal, PedidoClaude } from "./terminal";
 import type { TelaTerminal } from "./telaXterm";
 import { abrirLinkDoProjeto } from "./abrirLinkProjeto";
 import { useAnaliseAoVivo } from "./useAnaliseAoVivo";
+import { AtualizacaoCodigo, type EstadoCodigo } from "./AtualizacaoCodigo";
+import { apiCodigoDaSessaoTauri, type ApiCodigoDaSessao } from "./codigoDaSessao";
+import { MudancasCodigo } from "./MudancasCodigo";
+import { apiMudancasTauri, type ApiMudancas } from "./mudancas";
 
 /** Como a tela chegou à análise. */
 export type Abertura =
@@ -111,7 +115,9 @@ function situacaoDoAgente(
   terminal: EstadoTerminal | null,
   sessao: EstadoSessao | undefined,
   aguardandoAprovacao = false,
+  atualizandoCodigo = false,
 ): SituacaoAgente {
+  if (atualizandoCodigo) return { texto: "Atualizando o código…", tom: "running" };
   // Uma consulta ao banco espera a decisão do analista (#440).
   if (aguardandoAprovacao)
     return { texto: "Consulta ao banco aguardando sua aprovação", tom: "attention" };
@@ -172,6 +178,10 @@ interface Props {
   abrirUrl?: (url: string) => Promise<void>;
   /** Avisa quando a conversa do terminal embutido abre, trabalha ou termina. */
   aoMudarConversa?: (estado: EstadoConversa) => void;
+  /** Atualização do código ao iniciar a sessão de uma análise nova (#434); para testes. */
+  apiCodigo?: ApiCodigoDaSessao;
+  /** "O que mudou no código" (#124), oferecido quando o código foi atualizado; para testes. */
+  apiMudancas?: ApiMudancas;
 }
 
 const AVISO_DESKTOP =
@@ -219,6 +229,8 @@ export function PainelAnalise({
   aoAbrirAnalise,
   abrirUrl: abrirUrlDado,
   aoMudarConversa,
+  apiCodigo = apiCodigoDaSessaoTauri,
+  apiMudancas = apiMudancasTauri,
 }: Props) {
   // Links da forja do projeto (PR, evidência) pelo comando que confere o host (#398).
   const abrirUrl = abrirUrlDado ?? ((url: string) => abrirLinkDoProjeto(projeto, url));
@@ -250,6 +262,9 @@ export function PainelAnalise({
   const [ocupado, setOcupado] = useState(false);
   const controle = useRef<ControleTerminal>(null);
   const comecou = useRef(false);
+  const [codigo, setCodigo] = useState<EstadoCodigo | null>(null);
+  const [vendoMudancas, setVendoMudancas] = useState(false);
+  const pularCodigo = useRef<() => void>(() => undefined);
   const vivo = estadoTerminal?.fase === "aberto";
   // As opções trazem a sessão só se a conversa dela foi gravada (dá para retomar);
   // sem as opções (comando ausente), vale a sessão vista pelos hooks.
@@ -340,12 +355,31 @@ export function PainelAnalise({
       .catch(falhar);
   };
 
-  // Análise nova: a conversa começa no cliente preferido, assim que as opções chegam.
+  // Análise nova: o app atualiza o código (#434) e a conversa começa no cliente
+  // preferido, assim que as opções chegam. O analista pode pular a atualização.
+  // Retomar ou reabrir uma análise nunca atualiza.
   useEffect(() => {
     if (abertura.tipo !== "nova" || !opcoesProntas || comecou.current) return;
     comecou.current = true;
-    if (principal(opcoes) === "claudeDesktop") abrirPorLink("claudeDesktop");
-    else conversar({ promptInicial: abertura.promptInicial });
+    let seguiu = false;
+    const seguir = () => {
+      if (seguiu) return;
+      seguiu = true;
+      if (principal(opcoes) === "claudeDesktop") abrirPorLink("claudeDesktop");
+      else conversar({ promptInicial: abertura.promptInicial });
+    };
+    pularCodigo.current = () => {
+      if (seguiu) return;
+      apiCodigo.pular(projeto).catch(() => undefined);
+      setCodigo({ fase: "pulado" });
+      seguir();
+    };
+    setCodigo({ fase: "atualizando" });
+    Promise.resolve()
+      .then(() => apiCodigo.atualizar(projeto, analise))
+      .then((r) => setCodigo(r.desligado ? null : { fase: "pronto", resultado: r }))
+      .catch((e: unknown) => setCodigo({ fase: "falha", mensagem: mensagemDe(e) }))
+      .finally(seguir);
     // Uma vez só, com as primeiras opções.
   }, [opcoesProntas]);
 
@@ -891,6 +925,7 @@ export function PainelAnalise({
                 estadoTerminal,
                 vista?.sessao?.estado,
                 consultasPendentes(vista?.analise.consultas).length > 0,
+                codigo?.fase === "atualizando",
               )}
               onde={onde}
               seletor={
@@ -959,6 +994,22 @@ export function PainelAnalise({
               aoAlternarTerminal={alternarTerminal}
               aoEscrever={escreverAoAgente}
             >
+              {codigo && (
+                <AtualizacaoCodigo
+                  estado={codigo}
+                  aoPular={() => pularCodigo.current()}
+                  aoVerMudancas={() => setVendoMudancas(true)}
+                />
+              )}
+              {vendoMudancas && (
+                <MudancasCodigo
+                  api={apiMudancas}
+                  projeto={projeto}
+                  aoFechar={() => setVendoMudancas(false)}
+                  apiTerminal={apiTerminal}
+                  criarTela={criarTela}
+                />
+              )}
               {falhaEnvio && <Alerta tom="erro" titulo={falhaEnvio} />}
               {aviso && (
                 <p className="muted" role="status">
@@ -976,7 +1027,10 @@ export function PainelAnalise({
                   }
                 />
               )}
-              {!conversa && !fora && (abertura.tipo === "reabrir" || opcoesProntas) && (
+              {!conversa &&
+                !fora &&
+                codigo?.fase !== "atualizando" &&
+                (abertura.tipo === "reabrir" || opcoesProntas) && (
                 <EstadoVazio
                   acao={{ texto: "Escolher onde continuar", aoEscolher: () => setMenu("continuar") }}
                 >

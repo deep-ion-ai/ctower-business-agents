@@ -6,12 +6,13 @@ use cba_session::clientes::{self, EstadoClientes};
 use std::sync::Arc;
 
 use crate::{
-    acessos, alteracoes, ambiente_teste, analise, base, clones, cobertura, conducao, conexoes,
-    configuracoes, consultas, conversa, demandas, docs_externos, documentacao_do_mapa,
-    entregaveis_demanda, funcionalidades, inicio, issues_projeto, links_projeto, manual,
-    migracao_conexoes, migracao_entregaveis, mudancas, painel_funcionalidade, pauta, primeiro_uso,
-    projeto, prompts, prototipo, publicacao, rastreabilidade, registros, repositorios, resumo,
-    reunioes, revisao, terminal, tokens, vigia, vincular_issues, workflows,
+    acessos, alteracoes, ambiente_teste, analise, base, clones, cobertura, codigo_da_sessao,
+    conducao, conexoes, configuracoes, consultas, conversa, demandas, docs_externos,
+    documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio, issues_projeto,
+    links_projeto, manual, migracao_conexoes, migracao_entregaveis, mudancas,
+    painel_funcionalidade, pauta, primeiro_uso, projeto, prompts, prototipo, publicacao,
+    rastreabilidade, registros, repositorios, resumo, reunioes, revisao, terminal, tokens, vigia,
+    vincular_issues, workflows,
 };
 
 pub fn rodar() {
@@ -231,6 +232,9 @@ pub fn rodar() {
             configuracoes::previa_leitura_app,
             configuracoes::salvar_leitura_app,
             configuracoes::salvar_mascarar_demanda_app,
+            configuracoes::salvar_atualizar_codigo_app,
+            codigo_da_sessao::atualizar_codigo_sessao_app,
+            codigo_da_sessao::pular_atualizacao_codigo_app,
             configuracoes::entregaveis_projeto_app,
             configuracoes::fluxos_ocultos_app,
             configuracoes::salvar_entregaveis_app,

@@ -447,6 +447,7 @@ export function apiConfiguracoesFalsa(cfg: Configuracoes = configuracoesFicticia
         }),
     ),
     salvarMascararDemanda: vi.fn((_projeto: string, ligado: boolean) => Promise.resolve(ligado)),
+    salvarAtualizarCodigo: vi.fn((_projeto: string, ligado: boolean) => Promise.resolve(ligado)),
     entregaveisDoProjeto: vi.fn((_projeto: string) => Promise.resolve(entregaveisFicticios())),
     salvarEntregaveis: vi.fn((_projeto: string, e: Entregaveis) => Promise.resolve(e)),
     salvarLeitura: vi.fn((a: AjusteLeitura) =>

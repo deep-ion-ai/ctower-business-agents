@@ -89,6 +89,9 @@ pub struct ProjetoConfig {
     /// Dados pessoais do texto da demanda mascarados na exportação e na
     /// publicação (#454). Ligado por padrão.
     pub mascarar_demanda: bool,
+    /// Atualiza o código ao iniciar uma sessão numa análise nova (#434). Ligado
+    /// por padrão.
+    pub atualizar_codigo: bool,
 }
 
 /// O que a tela de configurações mostra ao abrir.
@@ -129,6 +132,7 @@ pub fn configuracoes(
             repositorios: s.repositorios,
             ambiente_teste: s.ambiente_teste,
             mascarar_demanda: s.mascarar_demanda,
+            atualizar_codigo: s.atualizar_codigo,
         })
         .collect();
     Ok(Configuracoes {
@@ -625,6 +629,22 @@ pub fn salvar_mascarar_demanda(
         .map_err(|e| e.to_string())?;
     tracing::info!(projeto = %p.id, ligado, "máscara dos dados pessoais da demanda");
     Ok(p.mascarar_demanda)
+}
+
+/// Liga ou desliga a atualização do código ao iniciar uma sessão do agente numa
+/// análise nova (#434). Devolve o valor gravado.
+pub fn salvar_atualizar_codigo(
+    dados: &DiretorioDados,
+    projeto: &str,
+    ligado: bool,
+) -> Result<bool, String> {
+    let mut p = cadastrado(dados, projeto)?;
+    p.atualizar_codigo = ligado;
+    Cadastro::em(dados.projetos())
+        .salvar(&p)
+        .map_err(|e| e.to_string())?;
+    tracing::info!(projeto = %p.id, ligado, "atualização do código ao iniciar a sessão");
+    Ok(p.atualizar_codigo)
 }
 
 // ---------------------------------------------------------------------------
@@ -1436,6 +1456,12 @@ pub async fn salvar_leitura_app(ajuste: AjusteLeitura) -> Result<ProjetoCadastra
 pub async fn salvar_mascarar_demanda_app(projeto: String, ligado: bool) -> Result<bool, String> {
     let dados = dados()?;
     bloqueante(move || salvar_mascarar_demanda(&dados, &projeto, ligado)).await
+}
+
+#[tauri::command]
+pub async fn salvar_atualizar_codigo_app(projeto: String, ligado: bool) -> Result<bool, String> {
+    let dados = dados()?;
+    bloqueante(move || salvar_atualizar_codigo(&dados, &projeto, ligado)).await
 }
 
 #[tauri::command]
