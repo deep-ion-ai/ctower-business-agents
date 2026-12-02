@@ -11,20 +11,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cba_core::ambiente::Ambiente;
-use cba_core::analise::{Confianca, EstadoEvidencia, Evidencia, Fluxo, NovaAfirmacao};
-use cba_core::analises::NovaAnalise;
-use cba_core::cenarios::{NovoCenario, Tecnica, TextoCenario};
+use cba_core::analise::{EstadoEvidencia, Evidencia};
 use cba_core::config::Config;
 use cba_core::dados::DiretorioDados;
 use cba_core::documentos_vivos::{DocumentosVivos, Dono, EstadoDocumento, Versao};
-use cba_core::eventos::Mudanca;
 use cba_core::funcionalidades::{MapaFuncionalidades, NovaFuncionalidade, PontoAtribuido};
-use cba_core::historias::Gherkin;
-use cba_core::requisito::{Fundamento, SituacaoItem};
 use cba_docs::entregaveis::{self, Geracao};
 use cba_index::{Entregaveis, Metodologia, TipoHabilitado};
 use cba_kb::frontmatter::{FrontmatterRegra, Linhas, StatusRegra};
-use cba_kb::{CaminhoRelativo, Documento, Id, IdCenario, IdFuncionalidade, TipoDocumento};
+use cba_kb::{CaminhoRelativo, Documento, Id, IdFuncionalidade, TipoDocumento};
 use cba_tools::cobertura::CoberturaDoTipo;
 use cba_tools::documentacao_do_mapa::{
     ItemDoLote, MUDANCAS_DA_VERSAO_INICIAL, contexto, gerar_em_lote, montar, propor_atualizacao,
@@ -39,7 +34,6 @@ const CASO: &str = entregaveis::CASO_DE_USO;
 const REGRAS: &str = entregaveis::CATALOGO_REGRAS;
 const SUPLEMENTAR: &str = entregaveis::ESPECIFICACAO_SUPLEMENTAR;
 const MANUAL: &str = entregaveis::MANUAL;
-const FEATURE: &str = entregaveis::CENARIOS_FEATURE;
 
 /// Arquivos dos pontos de entrada das três funcionalidades.
 const ARQUIVOS: [&str; 3] = [
@@ -393,9 +387,6 @@ fn rup_mostra_as_colunas_vivas_com_o_estado_e_a_cobertura_bate_com_as_celulas() 
 fn lote_de_casos_de_uso_deixa_tres_rascunhos_e_nenhum_e_publicado_sem_revisao() {
     let c = cenario(rup_com_manual());
     let todas: Vec<String> = (1..=3).map(|n| fid(n).to_string()).collect();
-    // O caso de uso cita uma regra por etapa: cada funcionalidade precisa de regras.
-    ligar_regra(&c.amb, "RN-FAT-002", fid(2));
-    ligar_regra(&c.amb, "RN-FAT-003", fid(3));
     let lote = gerar_em_lote(&c.amb, CASO, &todas).unwrap();
     // Redigido pelo agente: uma sessão por funcionalidade.
     assert_eq!(lote.geracao, Geracao::Agente);
@@ -416,6 +407,8 @@ fn lote_de_casos_de_uso_deixa_tres_rascunhos_e_nenhum_e_publicado_sem_revisao() 
     // Ainda nada foi gerado: as sessões é que registram.
     assert_eq!(c.estado(CASO, 1), EstadoDocumento::SemDocumento);
 
+    ligar_regra(&c.amb, "RN-FAT-002", fid(2));
+    ligar_regra(&c.amb, "RN-FAT-003", fid(3));
     for n in 1..=3 {
         c.agente_registra(n, &format!("RN-FAT-00{n}"));
     }
@@ -464,57 +457,6 @@ fn lote_de_casos_de_uso_deixa_tres_rascunhos_e_nenhum_e_publicado_sem_revisao() 
 }
 
 #[test]
-fn caso_de_uso_sem_regras_fica_fora_do_lote_e_a_tabela_avisa() {
-    let c = cenario(rup_com_manual());
-    // Só a funcionalidade 1 tem regra (pela evidência no arquivo do ponto de entrada).
-    let t = tabela(&c.amb).unwrap();
-    let caso = t.colunas.iter().position(|col| col.tipo == CASO).unwrap();
-    assert!(t.colunas[caso].exige_regras);
-    assert!(
-        t.colunas
-            .iter()
-            .filter(|col| col.tipo != CASO)
-            .all(|col| !col.exige_regras)
-    );
-    let regras: Vec<usize> = t.linhas.iter().map(|l| l.regras).collect();
-    assert_eq!(regras, [1, 0, 0]);
-    let j = serde_json::to_value(&t).unwrap();
-    assert_eq!(j["colunas"][caso]["exigeRegras"], true);
-    assert_eq!(j["linhas"][0]["regras"], 1);
-    // Sem explicação aprovada, nenhuma tem o documento negocial.
-    assert!(t.linhas.iter().all(|l| !l.explicada));
-    // O glossário do RUP é vivo, mas ainda sem geração: fica fora das colunas.
-    assert!(t.colunas.iter().all(|col| col.tipo != "glossario"));
-    assert_eq!(j["emBreve"][0]["tipo"], "glossario");
-    assert_eq!(j["emBreve"][0]["nome"], "Glossário");
-
-    let todas: Vec<String> = (1..=3).map(|n| fid(n).to_string()).collect();
-    let lote = gerar_em_lote(&c.amb, CASO, &todas).unwrap();
-    assert!(matches!(&lote.itens[0], ItemDoLote::Sessao { .. }));
-    for (item, f) in lote.itens.iter().zip(&todas).skip(1) {
-        match item {
-            ItemDoLote::Pulada {
-                funcionalidade,
-                motivo,
-            } => {
-                assert_eq!(funcionalidade, f);
-                assert!(motivo.contains("sem regras de negócio"), "{motivo}");
-                assert!(motivo.contains("Explique a funcionalidade"), "{motivo}");
-            }
-            outro => panic!("esperava a funcionalidade pulada: {outro:?}"),
-        }
-    }
-
-    // Os tipos montados pelo app não dependem das regras.
-    let lote = gerar_em_lote(&c.amb, REGRAS, &todas[1..]).unwrap();
-    assert!(
-        lote.itens
-            .iter()
-            .all(|i| matches!(i, ItemDoLote::Gerada { .. }))
-    );
-}
-
-#[test]
 fn tipos_do_app_saem_na_hora_iguais_em_duas_geracoes_e_com_a_origem_do_mapa() {
     let c = cenario(rup_com_manual());
     let ctx = contexto(&c.amb, SUPLEMENTAR, &fid(1)).unwrap();
@@ -526,14 +468,14 @@ fn tipos_do_app_saem_na_hora_iguais_em_duas_geracoes_e_com_a_origem_do_mapa() {
     for trecho in [
         "# Especificação suplementar: Cancelar fatura",
         MUDANCAS_DA_VERSAO_INICIAL,
-        "## Funcionalidade",
-        "- **Identificador:** F-FAT-001",
-        "## Dados pessoais e requisitos não funcionais",
-        "Nenhuma afirmação de dados pessoais",
-        "### Dados lidos",
+        "## Atores",
+        "- Atendente",
+        "## Pontos de entrada",
+        "`PONTO_1`",
+        "## Dados lidos",
         "- FATURA",
-        "### Dados gravados",
-        "**RN-FAT-001**: Fatura paga não é cancelada",
+        "## Dados gravados",
+        "**RN-FAT-001**: Uma fatura paga não pode ser cancelada.",
     ] {
         assert!(texto.contains(trecho), "{trecho}\n{texto}");
     }
@@ -687,232 +629,5 @@ fn registro_recusa_regra_inexistente_documento_publicado_e_tipo_que_nao_e_da_fun
             json!({ "tipo": CASO, "funcionalidade": f })
         )
         .is_err()
-    );
-}
-
-/// Análise aprovada do fluxo `fluxo`, com `preencher` aplicado antes de
-/// concluir e aprovar.
-fn analise_aprovada(
-    amb: &Ambiente,
-    fluxo: Fluxo,
-    preencher: impl FnOnce(&mut cba_core::analise::Analise, u64),
-) -> Id {
-    let a = amb
-        .analises
-        .criar(NovaAnalise {
-            fluxo,
-            titulo: "Análise de exemplo".into(),
-            entrada: "Demanda de exemplo".into(),
-            analista: None,
-            base: None,
-        })
-        .unwrap();
-    amb.analises
-        .alterar(&a.id, Mudanca::Estado, |a, agora| {
-            a.iniciar()?;
-            preencher(a, agora);
-            a.concluir()?;
-            a.aprovar()
-        })
-        .unwrap();
-    a.id
-}
-
-fn rnf(texto: &str, arquivo: &str) -> NovaAfirmacao {
-    NovaAfirmacao {
-        secao: cba_docs::DADOS_PESSOAIS_E_RNF.into(),
-        texto: texto.into(),
-        confianca: Confianca::Confirmado,
-        evidencias: vec![evidencia(arquivo)],
-        sessao: None,
-    }
-}
-
-#[test]
-fn catalogo_numera_as_regras_confirmadas_com_a_evidencia_e_sai_igual_em_duas_geracoes() {
-    let c = cenario(rup_com_manual());
-    ligar_regra(&c.amb, "RN-FAT-002", fid(1));
-    // A RN-FAT-003, a revalidar, fica fora da numeração.
-    ligar_regra(&c.amb, "RN-FAT-003", fid(1));
-    let id = Id::analisar("RN-FAT-003").unwrap();
-    let mut doc = c.amb.kb.ler::<FrontmatterRegra>(&id.arquivo()).unwrap();
-    doc.frontmatter.status = StatusRegra::ARevalidar;
-    c.amb.kb.gravar(&id.arquivo(), &doc).unwrap();
-
-    let texto = montar(&contexto(&c.amb, REGRAS, &fid(1)).unwrap());
-    assert_eq!(montar(&contexto(&c.amb, REGRAS, &fid(1)).unwrap()), texto);
-    for trecho in [
-        "# Catálogo de regras de negócio: Cancelar fatura",
-        "### RN01. Fatura paga não é cancelada",
-        "**Identificador:** RN-FAT-001",
-        "Uma fatura paga não pode ser cancelada.",
-        "- `db/04_pkg_situacao.sql`, linhas 1-2",
-        "### RN02. Regra de F-FAT-001",
-        "**Identificador:** RN-FAT-002",
-        "**Evidências:** nenhuma evidência no código.",
-        "## Regras a revalidar",
-        "- **RN-FAT-003**: Regra de F-FAT-001",
-    ] {
-        assert!(texto.contains(trecho), "{trecho}\n{texto}");
-    }
-    assert!(!texto.contains("RN03"), "{texto}");
-    assert!(
-        montar(&contexto(&c.amb, REGRAS, &fid(3)).unwrap())
-            .contains("Nenhuma regra confirmada ligada a esta funcionalidade.")
-    );
-
-    // A versão gerada em lote é a montada, e gerar de novo não muda nada.
-    gerar_em_lote(&c.amb, REGRAS, &[fid(1).to_string()]).unwrap();
-    let docs = DocumentosVivos::carregar(&c.amb.kb).unwrap();
-    let d = docs.do_dono(REGRAS, &Dono::Funcionalidade(fid(1))).unwrap();
-    assert_eq!(d.proposta.as_ref().unwrap().texto, texto.trim());
-}
-
-#[test]
-fn suplementar_junta_os_dados_pessoais_e_rnf_das_analises_aprovadas_da_funcionalidade() {
-    let c = cenario(rup_com_manual());
-    let f1 = fid(1);
-    // Da F1: duas afirmações da seção (uma repetida) e uma de outra seção.
-    let a1 = analise_aprovada(&c.amb, Fluxo::Impacto, |a, agora| {
-        a.funcionalidade = Some(f1.clone());
-        for nova in [
-            rnf(
-                "O CPF do cliente é gravado em FATURA.CPF_CLIENTE.",
-                ARQUIVOS[0],
-            ),
-            rnf(
-                "O cancelamento grava o usuário e a data em FATURA_LOG.",
-                ARQUIVOS[0],
-            ),
-            rnf(
-                "O CPF do cliente é gravado em FATURA.CPF_CLIENTE.",
-                ARQUIVOS[0],
-            ),
-            NovaAfirmacao {
-                secao: "regras_de_negocio".into(),
-                ..rnf("Fora da seção.", ARQUIVOS[0])
-            },
-        ] {
-            a.registrar_afirmacao(nova, agora).unwrap();
-        }
-        a.marcar_afirmacao(
-            2,
-            cba_core::analise::EstadoAfirmacao::Incorreta {
-                comentario: "não grava".into(),
-            },
-        )
-        .unwrap();
-    });
-    // Da F2: não entra na F1.
-    analise_aprovada(&c.amb, Fluxo::Impacto, |a, agora| {
-        a.funcionalidade = Some(fid(2));
-        a.registrar_afirmacao(
-            rnf("Telefone do contato em CLIENTE_CONTATO.", ARQUIVOS[2]),
-            agora,
-        )
-        .unwrap();
-    });
-
-    let ctx = contexto(&c.amb, SUPLEMENTAR, &f1).unwrap();
-    let texto = montar(&ctx);
-    assert_eq!(montar(&contexto(&c.amb, SUPLEMENTAR, &f1).unwrap()), texto);
-    assert!(
-        texto.contains(&format!(
-            "- O CPF do cliente é gravado em FATURA.CPF_CLIENTE. _({a1}/1)_\n  - Evidência: \
-             `db/04_pkg_situacao.sql`, linha 1"
-        )),
-        "{texto}"
-    );
-    assert_eq!(
-        texto.matches("CPF_CLIENTE").count(),
-        1,
-        "sem repetir: {texto}"
-    );
-    assert!(
-        !texto.contains("FATURA_LOG"),
-        "a incorreta fica de fora: {texto}"
-    );
-    assert!(!texto.contains("Fora da seção"), "{texto}");
-    assert!(!texto.contains("CLIENTE_CONTATO"), "é da F2: {texto}");
-    assert!(ctx.arquivos().contains(&ARQUIVOS[0].to_owned()));
-    assert!(montar(&contexto(&c.amb, SUPLEMENTAR, &fid(2)).unwrap()).contains("CLIENTE_CONTATO"));
-}
-
-#[test]
-fn feature_traz_os_cenarios_registrados_em_gherkin_e_sai_igual_em_duas_geracoes() {
-    let mut config = rup_com_manual();
-    config.tipos.push(TipoHabilitado::novo(FEATURE));
-    let c = cenario(config);
-    let cenario_de = |titulo: &str, fundamentos: Vec<Fundamento>| NovoCenario {
-        tecnica: Tecnica::Negativo,
-        texto: TextoCenario {
-            titulo: titulo.into(),
-            passos: Gherkin {
-                dado: "uma fatura   paga".into(),
-                quando: "o atendente pede o cancelamento".into(),
-                entao: "o sistema recusa".into(),
-            },
-        },
-        valor: None,
-        limite: None,
-        coluna: None,
-        historia: None,
-        fundamentos,
-        pergunta: None,
-        sessao: None,
-    };
-    let rn1 = || Fundamento::Regra {
-        id: Id::analisar("RN-FAT-001").unwrap(),
-        titulo: "Fatura paga não é cancelada".into(),
-        evidencias: Vec::new(),
-    };
-    let rn9 = || Fundamento::Regra {
-        id: Id::analisar("RN-FAT-009").unwrap(),
-        titulo: "Outra".into(),
-        evidencias: Vec::new(),
-    };
-    // Sem vínculo com a F1: entram os cenários que partem de uma regra dela.
-    analise_aprovada(&c.amb, Fluxo::Cenarios, |a, agora| {
-        a.registrar_cenario(
-            cenario_de("Fatura paga não é cancelada", vec![rn1()]),
-            IdCenario::novo(7),
-            agora,
-        )
-        .unwrap();
-        a.registrar_cenario(
-            cenario_de("De outra regra", vec![rn9()]),
-            IdCenario::novo(3),
-            agora,
-        )
-        .unwrap();
-        a.registrar_cenario(
-            cenario_de("Descartado", vec![rn1()]),
-            IdCenario::novo(8),
-            agora,
-        )
-        .unwrap();
-        a.decidir_cenario(IdCenario::novo(8), SituacaoItem::Descartado)
-            .unwrap();
-    });
-
-    let texto = montar(&contexto(&c.amb, FEATURE, &fid(1)).unwrap());
-    assert_eq!(montar(&contexto(&c.amb, FEATURE, &fid(1)).unwrap()), texto);
-    let esperado = "```gherkin\n# language: pt\nFuncionalidade: Cancelar fatura\n  \
-                    Cancelar fatura no faturamento.\n\n  @CT-0007 @RN-FAT-001\n  \
-                    Cenário: Fatura paga não é cancelada\n    Dado uma fatura paga\n    \
-                    Quando o atendente pede o cancelamento\n    Então o sistema recusa\n```";
-    assert!(texto.contains(esperado), "{texto}");
-    assert!(!texto.contains("De outra regra"), "{texto}");
-    assert!(!texto.contains("Descartado"), "{texto}");
-    assert!(
-        montar(&contexto(&c.amb, FEATURE, &fid(2)).unwrap())
-            .contains("Nenhum cenário de teste registrado")
-    );
-
-    let lote = gerar_em_lote(&c.amb, FEATURE, &[fid(1).to_string()]).unwrap();
-    assert!(
-        matches!(&lote.itens[0], ItemDoLote::Gerada { .. }),
-        "{:?}",
-        lote.itens
     );
 }

@@ -705,7 +705,7 @@ pub const CATALOGO: [TipoEntregavel; 15] = [
         ],
         template: "cenarios-feature",
         fontes: &[F::Cenarios, F::Regras, F::Mapa],
-        disponivel: true,
+        disponivel: false,
     },
     TipoEntregavel {
         id: EPICO,
@@ -796,7 +796,7 @@ pub const CATALOGO: [TipoEntregavel; 15] = [
         campos: &[FUNCIONALIDADE, REGRAS],
         template: "catalogo-regras",
         fontes: &[F::Regras, F::Mapa],
-        disponivel: true,
+        disponivel: false,
     },
     TipoEntregavel {
         id: ESPECIFICACAO_SUPLEMENTAR,
@@ -812,7 +812,7 @@ pub const CATALOGO: [TipoEntregavel; 15] = [
         ],
         template: "especificacao-suplementar",
         fontes: &[F::Analise, F::Regras, F::Mapa],
-        disponivel: true,
+        disponivel: false,
     },
     TipoEntregavel {
         id: CASOS_DE_TESTE,
@@ -1320,12 +1320,8 @@ mod tests {
 
     #[test]
     fn os_tipos_disponiveis_tem_o_template_embutido() {
-        // O épico é montado pelo esquema (#463), sem template de documento, e
-        // os tipos do app montam o texto direto (#481).
-        for t in CATALOGO
-            .iter()
-            .filter(|t| t.disponivel && t.id != EPICO && t.geracao == Geracao::Agente)
-        {
+        // O épico é montado pelo esquema (#463), sem template de documento.
+        for t in CATALOGO.iter().filter(|t| t.disponivel && t.id != EPICO) {
             let doc = TipoDocumento::de_str(t.template).unwrap_or_else(|| {
                 panic!("{}: template {} sem tipo de documento", t.id, t.template)
             });
@@ -1337,10 +1333,6 @@ mod tests {
         }
         assert!(tipo(CASO_DE_USO).unwrap().disponivel);
         assert!(tipo(EPICO).unwrap().disponivel);
-        for id in [CATALOGO_REGRAS, ESPECIFICACAO_SUPLEMENTAR, CENARIOS_FEATURE] {
-            let t = tipo(id).unwrap();
-            assert!(t.disponivel && t.geracao == Geracao::App && t.da_funcionalidade());
-        }
     }
 
     #[test]
