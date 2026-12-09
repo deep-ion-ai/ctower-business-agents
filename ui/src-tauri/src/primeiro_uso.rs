@@ -144,15 +144,14 @@ pub fn escolher_cliente(dados: &DiretorioDados, cliente: ClientePreferido) -> Re
     })
 }
 
-/// Marca o primeiro uso como concluído. Exige a base e um projeto cadastrado.
+/// Marca o primeiro uso como concluído: o app passa a abrir no Início. Exige a
+/// base; os projetos podem vir depois (o Início sem projeto orienta o cadastro, e
+/// o `cba admin` cadastra projetos à parte, #496).
 pub fn concluir_primeiro_uso(dados: &DiretorioDados) -> Result<(), String> {
     crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
         let s = situacao(dados)?;
         if s.base.is_none() {
             return Err("escolha a pasta da base de conhecimento antes de concluir".into());
-        }
-        if s.projetos.is_empty() {
-            return Err("cadastre um projeto antes de concluir".into());
         }
         let mut p = Preferencias::ler(dados)?;
         p.primeiro_uso_concluido = Some(true);
@@ -1028,8 +1027,17 @@ mod tests {
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!(json["cliente"], "claudeDesktop");
         assert_eq!(json["primeiroUsoConcluido"], false);
-        // Sem base e projeto não conclui.
+        // Sem base não conclui; com a base, conclui mesmo sem projeto (#496).
         assert!(concluir_primeiro_uso(&dados).is_err());
+        configurar_base(
+            &dados,
+            &sem_restricoes(),
+            dir.path().join("base").to_str().unwrap(),
+        )
+        .unwrap();
+        concluir_primeiro_uso(&dados).unwrap();
+        let s = situacao(&dados).unwrap();
+        assert!(s.primeiro_uso_concluido && s.projetos.is_empty());
     }
 
     #[test]

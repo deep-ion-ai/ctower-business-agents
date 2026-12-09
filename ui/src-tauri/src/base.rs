@@ -512,6 +512,41 @@ fn titulo_do_documento(base: &Base, caminho: &CaminhoRelativo) -> Option<String>
 
 type Assinante = Box<dyn Fn(&Sincronizacao) + Send + Sync>;
 
+/// Arquivo da trava da troca da base, na pasta do índice (#496).
+const TRAVA_DA_TROCA: &str = ".troca-da-base";
+
+fn arquivo_da_trava(dados: &DiretorioDados) -> PathBuf {
+    dados.indice().join(TRAVA_DA_TROCA)
+}
+
+fn abrir_trava(dados: &DiretorioDados) -> std::io::Result<std::fs::File> {
+    std::fs::create_dir_all(dados.indice())?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(arquivo_da_trava(dados))
+}
+
+/// Trava exclusiva da troca da base, entre processos: enquanto ela vive, as
+/// vigias da base (do app aberto ou deste processo) pulam as rodadas, para não
+/// reindexar a base antiga por cima da reconstrução. A troca pela tela e pelo
+/// `cba admin base trocar` passam por ela ([`crate::configuracoes::trocar_base`]).
+/// Espera a rodada em andamento de uma vigia terminar.
+pub fn travar_troca(dados: &DiretorioDados) -> std::io::Result<std::fs::File> {
+    let arquivo = abrir_trava(dados)?;
+    arquivo.lock()?;
+    Ok(arquivo)
+}
+
+/// A trava compartilhada de uma rodada da vigia; `None` se uma troca da base
+/// está em andamento (ou a trava está inacessível: a rodada espera a próxima).
+fn trava_da_rodada(dados: &DiretorioDados) -> Option<std::fs::File> {
+    let arquivo = abrir_trava(dados).ok()?;
+    arquivo.try_lock_shared().ok()?;
+    Some(arquivo)
+}
+
 /// A vigia do índice da base, ligada à base da configuração, e as telas que querem
 /// saber quando a base mudou fora do app.
 #[derive(Default)]
@@ -524,6 +559,11 @@ pub struct VigiaBase {
 impl VigiaBase {
     /// Inicia a vigia da base configurada (ou troca, se a base mudou). Sem base, não
     /// faz nada.
+    ///
+    /// Cada rodada só roda sem troca da base em andamento ([`travar_troca`]) e
+    /// com a base da configuração ainda igual à da vigia: a base trocada por
+    /// outro processo (`cba admin base trocar`) não é reindexada pela vigia
+    /// antiga até [`VigiaBase::acompanhar_configuracao`] religá-la.
     pub fn garantir(&self, dados: &DiretorioDados, intervalo: std::time::Duration) {
         let Ok(base) = base_configurada(dados) else {
             return;
@@ -536,15 +576,61 @@ impl VigiaBase {
         // A anterior para ao ser descartada.
         *atual = None;
         let assinantes = Arc::clone(&self.assinantes);
-        match Vigia::iniciar(dados.arquivo_do_indice(), &base, intervalo, move |s| {
-            let lista = assinantes.lock().unwrap_or_else(|e| e.into_inner());
-            for f in lista.values() {
-                f(s);
-            }
-        }) {
+        let (dados_rodada, raiz_rodada) = (dados.clone(), raiz.clone());
+        let guarda = move || {
+            let trava = trava_da_rodada(&dados_rodada)?;
+            let mesma = base_configurada(&dados_rodada).is_ok_and(|b| b.raiz() == raiz_rodada);
+            mesma.then_some(trava)
+        };
+        match Vigia::iniciar_com_guarda(
+            dados.arquivo_do_indice(),
+            &base,
+            intervalo,
+            guarda,
+            move |s| {
+                let lista = assinantes.lock().unwrap_or_else(|e| e.into_inner());
+                for f in lista.values() {
+                    f(s);
+                }
+            },
+        ) {
             Ok(v) => *atual = Some((raiz, v)),
             Err(e) => tracing::warn!(erro = %e, "vigia da base não iniciada"),
         }
+    }
+
+    /// Acompanha uma mudança da configuração (aviso do diário do app, inclusive a
+    /// troca da base por outro processo): se a vigia está ligada e a base
+    /// configurada mudou, religa na base nova; sem base, para. Desligada, continua
+    /// desligada (só as telas a ligam).
+    pub fn acompanhar_configuracao(&self, dados: &DiretorioDados, intervalo: std::time::Duration) {
+        let ligada_em = self
+            .vigia
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|(r, _)| r.clone());
+        let Some(raiz) = ligada_em else {
+            return;
+        };
+        match base_configurada(dados) {
+            Ok(b) if b.raiz() == raiz => {}
+            Ok(_) => {
+                tracing::info!("base trocada fora desta janela; religando a vigia");
+                self.garantir(dados, intervalo);
+            }
+            Err(_) => self.parar(),
+        }
+    }
+
+    /// Se a vigia está ligada, e em qual base.
+    #[cfg(test)]
+    pub fn base_vigiada(&self) -> Option<PathBuf> {
+        self.vigia
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|(r, _)| r.clone())
     }
 
     /// Para a vigia (espera a rodada em andamento). Os assinantes continuam; a
@@ -569,6 +655,26 @@ impl VigiaBase {
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
     }
+}
+
+/// Faz a vigia da base acompanhar as mudanças da configuração avisadas no diário
+/// do app (`cba admin base trocar` em outro processo, #496): a vigia ligada
+/// religa na base nova. Devolve o identificador da assinatura.
+pub fn acompanhar_trocas(
+    vigias: &crate::vigia::Vigias,
+    vigia: &Arc<VigiaBase>,
+    dados: DiretorioDados,
+) -> u64 {
+    let vigia = Arc::clone(vigia);
+    vigias.assinar(cba_core::configuracao::DIARIO_DO_APP, move |a| {
+        if let crate::vigia::Aviso::Mudanca {
+            mudanca: cba_core::eventos::Mudanca::Configuracao,
+            ..
+        } = a
+        {
+            vigia.acompanhar_configuracao(&dados, Vigia::INTERVALO);
+        }
+    })
 }
 
 // ---------------------------------------------------------------------------

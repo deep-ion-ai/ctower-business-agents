@@ -34,6 +34,20 @@ impl Vigia {
         arquivo: impl Into<PathBuf>,
         base: &Base,
         intervalo: Duration,
+        ao_mudar: impl FnMut(&Sincronizacao) + Send + 'static,
+    ) -> ResultadoIndice<Self> {
+        Self::iniciar_com_guarda(arquivo, base, intervalo, || Some(()), ao_mudar)
+    }
+
+    /// Como [`Vigia::iniciar`], mas cada rodada só roda se `guarda` devolver
+    /// `Some`; o valor fica vivo durante a rodada (uma trava, por exemplo) e é
+    /// descartado ao fim dela. Com `None`, a rodada é pulada. Serve para outro
+    /// processo pausar a vigia enquanto troca a base (#496).
+    pub fn iniciar_com_guarda<G>(
+        arquivo: impl Into<PathBuf>,
+        base: &Base,
+        intervalo: Duration,
+        mut guarda: impl FnMut() -> Option<G> + Send + 'static,
         mut ao_mudar: impl FnMut(&Sincronizacao) + Send + 'static,
     ) -> ResultadoIndice<Self> {
         let mut indice = Indice::abrir(arquivo, base)?;
@@ -42,10 +56,15 @@ impl Vigia {
             .name("cba-kb-vigia".into())
             .spawn(move || {
                 loop {
-                    match indice.sincronizar() {
-                        Ok(resumo) if resumo.mudou() => ao_mudar(&resumo),
-                        Ok(_) => {}
-                        Err(erro) => tracing::warn!(%erro, "vigia: falha ao sincronizar o índice"),
+                    if let Some(rodada) = guarda() {
+                        match indice.sincronizar() {
+                            Ok(resumo) if resumo.mudou() => ao_mudar(&resumo),
+                            Ok(_) => {}
+                            Err(erro) => {
+                                tracing::warn!(%erro, "vigia: falha ao sincronizar o índice")
+                            }
+                        }
+                        drop(rodada);
                     }
                     match sinal.recv_timeout(intervalo) {
                         Err(RecvTimeoutError::Timeout) => {}

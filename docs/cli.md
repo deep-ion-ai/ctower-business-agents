@@ -100,12 +100,13 @@ Projetos (1):
   Faturamento Exemplo (faturamento-exemplo)
 Conexões: 2
 Comando cba no terminal: instalado (/Users/ana/.local/bin/cba)
+Pronto: sim
 
 $ cba admin app situacao --json
-{"ok": true, "dados": {"versao": "0.14.0", "base": "/Users/ana/Documents/ctower-business", "projetos": [{"id": "faturamento-exemplo", "nome": "Faturamento Exemplo"}], "conexoes": 2, "...": "..."}}
+{"ok": true, "dados": {"versao": "0.14.0", "base": "/Users/ana/Documents/ctower-business", "projetos": [{"id": "faturamento-exemplo", "nome": "Faturamento Exemplo"}], "conexoes": 2, "pronto": true, "pendencias": [], "...": "..."}}
 
 $ cba admin app nada; echo $?
-erro: ação desconhecida em app: nada. Ações: situacao. Veja: cba admin app --help
+erro: ação desconhecida em app: nada. Ações: situacao, cliente, primeiro-uso. Veja: cba admin app --help
 1
 ```
 
@@ -124,7 +125,70 @@ base=$(printf '%s' "$saida" | jq -r '.dados.base')
 
 | Ação | O que faz |
 |---|---|
-| `situacao` | versão, diretório de dados, base de conhecimento, cliente de IA, primeiro uso, projetos cadastrados, quantidade de conexões e o comando `cba` no terminal |
+| `situacao` | versão, diretório de dados, base de conhecimento, cliente de IA, primeiro uso, projetos cadastrados, quantidade de conexões, o comando `cba` no terminal e as pendências |
+| `cliente claude-code\|claude-desktop` | como conversar com a IA, o primeiro passo do assistente: Claude Code no terminal do app (o recomendado) ou Claude Desktop |
+| `primeiro-uso concluir` | marca o primeiro uso como concluído: o app passa a abrir direto no Início. Exige a base; os projetos podem vir depois |
+
+`situacao --json` é a verificação de "está tudo pronto?" para um agente: `pronto` é `true` quando não há `pendencias`, e cada pendência traz `id` (`cliente`, `base`, `primeiro_uso`, `projeto`), `mensagem` e `orientacao`, o comando que resolve. Sai com 0 mesmo com pendências.
+
+Do zero, sem abrir telas:
+
+```sh
+cba admin app cliente claude-code
+cba admin base configurar /Users/ana/Documents/ctower-business
+cba admin app primeiro-uso concluir          # o app abre no Início, pronto para cadastrar projetos
+cba admin projeto cadastrar --nome "Faturamento" --pasta /Users/ana/src/faturamento
+cba admin app situacao --json | jq '.dados | {pronto, pendencias}'
+```
+
+### `base`
+
+A pasta da base de conhecimento, como o primeiro uso e Configurações › Base. Usam as mesmas funções das telas: as recusas da pasta, a troca com cópia conferida e a reconstrução do índice.
+
+| Ação | O que faz |
+|---|---|
+| `mostrar` | caminho, arquivos, tamanho, se é repositório git e quando o índice foi atualizado (`indiceAtualizadoEm`, segundos desde 1970) |
+| `configurar <pasta> [--simular]` | escolhe a pasta no primeiro uso: confere, cria (ou completa) e grava. `--simular` mostra a conferência (`estado` e `recusa`) sem criar nada. Na pasta já escolhida, só recria o que faltar |
+| `trocar <pasta> --modo mover\|reapontar [--simular] --confirmar` | troca a pasta, como a tela. `mover` copia a base para uma pasta nova ou vazia, confere cada arquivo, passa a usar a nova e apaga a antiga; `reapontar` passa a usar a outra pasta, e os documentos da atual ficam lá. `--simular` mostra a conferência dos dois modos |
+| `reindexar` | reconstrói o índice de busca a partir da base inteira |
+
+As recusas são as da tela, com código 1 e a conferência em `erro.detalhes`: pasta temporária, no diretório de dados do app, dentro das pastas (ou do repositório) de um projeto, a mesma base, dentro da base atual ou que contém a base atual; e, para `mover`, destino com outros arquivos, base atual inexistente ou com link simbólico (use `reapontar` ou mova à mão). Conversas do Claude ainda abertas não impedem a troca, como na tela: saem como aviso (e na mensagem do `--confirmar`), para fechá-las antes.
+
+Com o app aberto: durante a troca, a vigia que mantém o índice em dia para (a trava `<dados>/indice/.troca-da-base`), e o app a religa na base nova quando recebe o aviso da configuração. Isso vale para a troca pela tela e pelo CLI.
+
+```sh
+cba admin base trocar /Volumes/Dados/ctower-business --modo mover --simular
+cba admin base trocar /Volumes/Dados/ctower-business --modo mover          # erro 1: diz o que faria
+cba admin base trocar /Volumes/Dados/ctower-business --modo mover --confirmar
+```
+
+Códigos desta família:
+
+| Código | Quando |
+|---|---|
+| 1 | pasta recusada; `--modo` desconhecido; `trocar` sem `--confirmar` |
+| 3 | `mostrar` ou `reindexar` sem base escolhida (ou com a pasta apagada) |
+| 4 | `configurar` com outra base já escolhida: use `trocar` |
+| 5 | configuração ilegível, disco, cópia que não confere, índice |
+
+### `clones`
+
+| Ação | O que faz |
+|---|---|
+| `pasta` | a pasta base dos clones dos repositórios de código: a escolhida ou a sugerida (`Documentos/ctower-business-repos`), com `escolhida` e `sugerida` |
+| `pasta <pasta>` | grava a escolhida (caminho completo; relativo é recusado com 1) |
+
+### `textos`
+
+Os textos editáveis da base: templates, roteiros, prompts prontos, a exportação em HTML e as regras de cada projeto, como Configurações › Textos. Um texto é identificado pelo `arquivo`, o caminho relativo à base que `listar` mostra. Exigem a base escolhida (sem ela, código 1).
+
+| Ação | O que faz |
+|---|---|
+| `listar` | os textos, com `grupo`, `id`, `rotulo`, `arquivo` e `estado` (`padrao`: vale o do app; `igualAoPadrao`; `editado`: a cópia da base vale; `ilegivel`) |
+| `exportar <arquivo>` | o texto que vale hoje. Em texto, só o conteúdo (`> arquivo.md`); em JSON, também o padrão, as variáveis aceitas e a `versao` |
+| `restaurar <arquivo> --confirmar` | volta ao padrão: apaga a cópia da base (nas regras de um projeto, grava o padrão por cima). No padrão, não faz nada e sai com 0 |
+
+Um `arquivo` que não é texto editável sai com 3.
 
 ### `conexao`
 
