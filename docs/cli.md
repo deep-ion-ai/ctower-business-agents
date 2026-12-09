@@ -41,7 +41,7 @@ No Windows, o executável é do subsistema gráfico: num terminal, o prompt pode
   {"ok": false, "erro": {"codigo": "nao_encontrado", "mensagem": "a conexão \"x\" não está cadastrada"}}
   ```
 
-- **`erro.detalhes`** (opcional): dados estruturados do erro, para agir sem ler a mensagem. Hoje: os passos de um `conexao testar` que falhou e os projetos que usam uma conexão (`usos`).
+- **`erro.detalhes`** (opcional): dados estruturados do erro, para agir sem ler a mensagem. Hoje: os passos de um `conexao testar` que falhou, os projetos que usam uma conexão (`usos`) e as integrações de um `projeto repositorios prontidao` que falhou.
 - **Avisos** vão sempre para o stderr (`aviso: …`), nos dois modos. O stdout do `--json` tem só o objeto.
 - Os campos de `dados` usam os mesmos nomes das telas (camelCase: `diretorioDados`, `primeiroUsoConcluido`). A ordem das chaves não é garantida.
 - `--json` e `--help` valem em qualquer posição.
@@ -162,6 +162,54 @@ Códigos desta família:
 | 5 | chaveiro ou disco com falha; `testar` com algum passo falho |
 
 `testar` devolve em `dados.passos` cada passo (`id`, `rotulo`, `situacao` = `ok`, `falhou` ou `pulado`, `detalhe`, `orientacao` quando falha). Se algum falhar, sai com 5 e os mesmos dados vão em `erro.detalhes`; no modo texto, o erro traz cada passo e o "Como resolver".
+
+### `projeto`
+
+Os projetos que o primeiro uso e Configurações › Projetos cadastram. Usam as mesmas funções das telas: a prévia e o cadastro com inventário, o ajuste do que é analisado, os repositórios (com a regra de que um repositório cadastrado não sai e o tipo do rastreador não muda), os entregáveis, o preparo do ambiente do Claude e o descadastro.
+
+| Ação | O que faz |
+|---|---|
+| `listar` | os projetos, com pastas, repositórios e demandas |
+| `mostrar <id>` | pastas, repositórios, rastreador, destino da documentação, entregáveis e o estado do ambiente do Claude e da proteção |
+| `cadastrar --nome N --pasta P [--pasta …] [--exclusao X …] [--inclusao X …] [--simular]` | inventaria as pastas e cria o projeto na base (a base precisa estar escolhida); o `id` sai do nome. `--simular` = a prévia da tela de cadastro, sem gravar |
+| `editar <id> [--pasta …] [--exclusao …] [--inclusao …] [--mascarar-demanda sim\|nao] [--atualizar-codigo sim\|nao] [--simular]` | cada lista passada substitui a atual (`--exclusao=` vazia limpa); refaz o inventário. `--simular` = a prévia, sem gravar |
+| `repositorios <id> detectar [--pasta P]` | os repositórios git nas pastas do projeto (ou em `P`), com o remoto |
+| `repositorios <id> definir --conexao C --pasta P [--url U \| --caminho C] [--branch B]` | acrescenta um repositório de código ou atualiza o de mesmo host e caminho (só o que for passado). Sem `--url` e `--caminho`, saem do remoto git da pasta |
+| `repositorios <id> prontidao` | confere código, demandas e documentação passo a passo; sai com 5 se algum passo falhar (os passos em `erro.detalhes`) |
+| `rastreador <id> --conexao C [--chave K] [--jql J \| --sprint-ativa] [--max-issues N]` | de onde vêm as demandas. `K` = `dono/repo` (GitHub), `grupo/projeto` (GitLab) ou a chave do projeto no Jira (`FAT`). No Jira, sem `--jql`, só a sprint ativa |
+| `docs <id> --conexao C [--url U \| --caminho C] [--pasta P] [--branch B] [--subpasta S]` | a documentação num repositório só dela (`--pasta` é o clone, `--branch` a base do PR/MR) |
+| `docs <id> --codigo HOST/CAMINHO --subpasta S` | a documentação numa subpasta de um repositório de código do projeto |
+| `docs <id> --remover` | tira o destino (e a cópia da documentação externa na base) |
+| `entregaveis <id> [--metodologia agil\|rup\|personalizado] [--ligar T …] [--desligar T …] [--padrao T] [--template T=arquivo.md …] [--destino T=D …]` | sem opções, mostra o catálogo e o que vale. A metodologia aplica a predefinição; mudar um tipo à mão passa para `personalizado`. `D` = `exportar`, `repositorio_docs` ou `comentario_rastreador`; `T=` vazio no `--template` volta ao padrão |
+| `ambiente <id> verificar` | o que falta no ambiente do Claude e a situação da proteção |
+| `ambiente <id> preparar [--proteger] [--simular]` | grava o servidor MCP e os hooks e, com `--proteger`, liga a proteção contra edição, como a tela de preparo. `--simular` = o plano da tela de consentimento |
+| `ambiente <id> desfazer --confirmar` | desliga a proteção e tira o servidor MCP e, no último projeto, os hooks |
+| `saude <id>` | o checklist da tela "Saúde do cadastro", cada item com a orientação em comando |
+| `mapear <id>` | gera de novo o mapa estrutural |
+| `descadastrar <id> --confirmar` | desfaz o ambiente (proteção, servidor MCP e hooks) e só então apaga o cadastro, o inventário e o mapa. Os documentos na base ficam |
+
+Cada repositório aponta para uma conexão (`cba admin conexao listar`): dela vêm o tipo, o host e a credencial. Um projeto pronto, só pelo terminal:
+
+```sh
+cba admin projeto cadastrar --nome "Faturamento" --pasta /home/ana/src/faturamento --simular
+cba admin projeto cadastrar --nome "Faturamento" --pasta /home/ana/src/faturamento
+cba admin projeto repositorios faturamento detectar
+cba admin projeto repositorios faturamento definir --conexao github --pasta /home/ana/src/faturamento
+cba admin projeto rastreador faturamento --conexao jira-da-empresa --chave FAT
+cba admin projeto ambiente faturamento preparar --proteger
+cba admin projeto saude faturamento --json | jq '.dados | {verde, pendencias}'
+```
+
+`saude --json` traz `verde` (todos os itens ok), `pendencias` (itens com problema, o número que a tela mostra), `erros` (o que não pôde ser conferido) e `itens`: cada um com `id` (`codigo`, `demandas`, `docs`, `leitura`, `agente`), `estado` (`ok`, `problema` ou `neutro`), `titulo`, `texto`, `acao` e `aba` (o botão e a aba da tela), `acessos` (o conserto é o token global do host) e `orientacao` (o comando que conserta; `null` no item ok). Sai com 0 mesmo com pendências. Como a tela, confere as integrações na rede. A regra do checklist é a mesma da tela: as duas são conferidas contra os mesmos casos (`ui/src/saudeProjeto.casos.json`).
+
+Códigos desta família:
+
+| Código | Quando |
+|---|---|
+| 1 | pasta, repositório, chave, JQL, tipo de entregável ou template que o cadastro recusa; operação desconhecida; `ambiente desfazer` ou `descadastrar` sem `--confirmar` |
+| 3 | o projeto ou a conexão não está cadastrado |
+| 4 | já existe um projeto com o mesmo `id` |
+| 5 | disco, cadastro ilegível ou configuração do Claude Code inacessível; `repositorios prontidao` com algum passo falho |
 
 ### `acesso`
 
