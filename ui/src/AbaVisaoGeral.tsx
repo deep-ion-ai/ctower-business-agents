@@ -1,5 +1,6 @@
+import { BotaoAssistente } from "./AssistenteConfiguracao";
 import { ItemLista, ListaItens } from "./componentes";
-import type { AbaProjeto, ItemSaude } from "./saudeProjeto";
+import { ABAS_DO_PROJETO, type AbaProjeto, type ItemSaude } from "./saudeProjeto";
 
 const SIMBOLO = { ok: "✓", problema: "!", neutro: "·" } as const;
 
@@ -12,8 +13,11 @@ export function AbaVisaoGeral({
   itens,
   aoIr,
   aoIrParaAcessos,
+  projeto,
 }: {
   itens: ItemSaude[];
+  /** O projeto, para o "Resolver com o assistente" de um passo que falhou (#498). */
+  projeto?: { id: string; nome: string };
   aoIr: (aba: AbaProjeto) => void;
   /** Leva a Configurações › Acessos (item cujo conserto é o token global do host). */
   aoIrParaAcessos: () => void;
@@ -24,14 +28,32 @@ export function AbaVisaoGeral({
         <ItemLista
           key={i.id}
           acoes={
-            <button
-              type="button"
-              className={i.estado === "problema" ? "btn btn-sm btn-primary" : "btn btn-sm"}
-              aria-label={`${i.acao}: ${i.titulo}`}
-              onClick={() => (i.acessos ? aoIrParaAcessos() : aoIr(i.aba))}
-            >
-              {i.acao}
-            </button>
+            <>
+              <button
+                type="button"
+                className={i.estado === "problema" ? "btn btn-sm btn-primary" : "btn btn-sm"}
+                aria-label={`${i.acao}: ${i.titulo}`}
+                onClick={() => (i.acessos ? aoIrParaAcessos() : aoIr(i.aba))}
+              >
+                {i.acao}
+              </button>
+              {projeto && i.estado === "problema" && (
+                <BotaoAssistente
+                  compacto
+                  className="btn btn-sm"
+                  rotulo="Resolver com o assistente"
+                  descricao={`Resolver com o assistente: ${i.titulo}`}
+                  motivo={{
+                    motivo: "saude",
+                    projeto: projeto.id,
+                    nome: projeto.nome,
+                    passo: i.titulo,
+                    mensagem: i.texto,
+                    orientacao: orientacaoDoItem(i),
+                  }}
+                />
+              )}
+            </>
           }
         >
           <div className="saude-item">
@@ -47,4 +69,12 @@ export function AbaVisaoGeral({
       ))}
     </ListaItens>
   );
+}
+
+/** O que a tela orienta fazer num item: o botão e onde ele leva. */
+function orientacaoDoItem(i: ItemSaude): string {
+  const onde = i.acessos
+    ? "Configurações › Acessos"
+    : `aba "${ABAS_DO_PROJETO.find((a) => a.id === i.aba)?.rotulo ?? i.aba}" das configurações do projeto`;
+  return `${i.acao} (${onde})`;
 }

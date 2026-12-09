@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { mensagemDe } from "./analise";
+import { BotaoAssistente } from "./AssistenteConfiguracao";
 import { AssistenteProjeto } from "./AssistenteProjeto";
 import { Alerta, BarraAcoes, Secao, TituloSecao } from "./componentes";
 import { ResumoDoInventario } from "./ResumoDoInventario";
@@ -61,6 +62,13 @@ export function AssistentePrimeiroUso({
   return (
     <section className="assistente" aria-label="Primeiro uso">
       <TituloSecao>Vamos preparar o app</TituloSecao>
+      <div className="primeiro-uso-alternativa">
+        <p className="muted">
+          Siga o passo a passo abaixo ou, se preferir conversar, deixe o assistente fazer a configuração
+          com você no terminal do app (precisa do Claude Code).
+        </p>
+        <BotaoAssistente motivo={{ motivo: "primeiroUso" }} />
+      </div>
       <ol className="etapas" aria-label="Etapas">
         {ETAPAS.map((e, i) => (
           <li

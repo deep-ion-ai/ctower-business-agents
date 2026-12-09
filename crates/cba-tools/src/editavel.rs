@@ -162,7 +162,7 @@ pub enum Grupo {
     Template,
     /// Roteiro de um fluxo (`_templates/roteiros/<fluxo>.md`).
     Roteiro,
-    /// Prompt pronto (`_templates/prompts/<id>.md`).
+    /// Prompt pronto ou o do assistente de configuração (`_templates/prompts/<id>.md`).
     Prompt,
     /// Template HTML e tokens CSS da exportação (`_templates/exportacao/`, #166).
     Exportacao,
@@ -198,7 +198,7 @@ fn rotulo_do_roteiro(fluxo: cba_core::analise::Fluxo) -> &'static str {
 }
 
 /// Todos os textos editáveis na base: os templates dos documentos, os roteiros dos
-/// fluxos, os prompts prontos e os arquivos da exportação em HTML, nessa ordem. Um arquivo da base com o mesmo caminho
+/// fluxos, os prompts prontos, o prompt do assistente de configuração ([`crate::assistente`]) e os arquivos da exportação em HTML, nessa ordem. Um arquivo da base com o mesmo caminho
 /// sobrepõe o padrão.
 pub fn textos_editaveis() -> Vec<TextoEditavel> {
     let mut lista: Vec<TextoEditavel> = cba_docs::MODELOS
@@ -238,6 +238,13 @@ pub fn textos_editaveis() -> Vec<TextoEditavel> {
             padrao: p.texto,
         }
     }));
+    lista.push(TextoEditavel {
+        grupo: Grupo::Prompt,
+        id: crate::assistente::ID,
+        rotulo: crate::assistente::ROTULO,
+        arquivo: crate::assistente::arquivo(),
+        padrao: crate::assistente::padrao(),
+    });
     lista.extend(cba_docs::ArquivoHtml::TODOS.iter().map(|a| TextoEditavel {
         grupo: Grupo::Exportacao,
         id: a.id(),
@@ -297,6 +304,12 @@ fn modelo_do_template(id: &str) -> Option<&'static cba_docs::Modelo> {
 pub fn variaveis(grupo: Grupo, id: &str) -> Vec<Variavel> {
     let nomes: &[&str] = match grupo {
         Grupo::Roteiro => &crate::roteiro::VARIAVEIS[..],
+        Grupo::Prompt if id == crate::assistente::ID => {
+            return crate::assistente::VARIAVEIS
+                .iter()
+                .map(|n| variavel(n, crate::assistente::descricao_da_variavel(n)))
+                .collect();
+        }
         Grupo::Prompt => &crate::prompts::VARIAVEIS[..],
         // Só o template HTML tem variáveis; os arquivos CSS são livres.
         Grupo::Exportacao => {
@@ -339,6 +352,10 @@ pub fn validar(grupo: Grupo, id: &str, arquivo: &CaminhoRelativo, texto: &str) -
         Grupo::Roteiro => (
             &crate::roteiro::VARIAVEIS[..],
             &crate::roteiro::ESSENCIAIS[..],
+        ),
+        Grupo::Prompt if id == crate::assistente::ID => (
+            &crate::assistente::VARIAVEIS[..],
+            &crate::assistente::ESSENCIAIS[..],
         ),
         Grupo::Prompt => (
             &crate::prompts::VARIAVEIS[..],
@@ -552,7 +569,8 @@ mod tests {
                 .any(|t| t.arquivo.as_str() == "_templates/roteiros/manual.md")
         );
         assert!(arquivos_tem_template_do_manual(&lista));
-        assert_eq!(de(Grupo::Prompt), crate::prompts::DEFINICOES.len());
+        // Os prompts prontos e o do assistente de configuração (#498).
+        assert_eq!(de(Grupo::Prompt), crate::prompts::DEFINICOES.len() + 1);
         assert_eq!(de(Grupo::Exportacao), 3);
         let arquivos: std::collections::BTreeSet<&str> =
             lista.iter().map(|t| t.arquivo.as_str()).collect();
@@ -564,10 +582,44 @@ mod tests {
         assert!(arquivos.contains("_templates/roteiros/historias.md"));
         assert!(arquivos.contains("_templates/roteiros/cenarios.md"));
         assert!(arquivos.contains("_templates/prompts/aprofundar.md"));
+        assert!(arquivos.contains("_templates/prompts/assistente-configuracao.md"));
         assert!(arquivos.contains("_templates/exportacao/documento.html"));
         assert!(arquivos.contains("_templates/exportacao/tokens.css"));
         assert!(arquivos.contains("_templates/exportacao/estilo.css"));
         assert!(lista.iter().all(|t| !t.padrao.trim().is_empty()));
+    }
+
+    #[test]
+    fn prompt_do_assistente_tem_variaveis_e_essenciais_proprias() {
+        let nomes: Vec<String> = variaveis(Grupo::Prompt, crate::assistente::ID)
+            .into_iter()
+            .map(|v| v.nome)
+            .collect();
+        assert_eq!(nomes, ["contexto", "situacao", "projeto"]);
+        let arquivo = crate::assistente::arquivo();
+        assert!(
+            validar(
+                Grupo::Prompt,
+                crate::assistente::ID,
+                &arquivo,
+                crate::assistente::padrao()
+            )
+            .is_empty()
+        );
+        let problemas = validar(
+            Grupo::Prompt,
+            crate::assistente::ID,
+            &arquivo,
+            "{{id}} {{projeto}}",
+        );
+        let vars: Vec<(&str, bool)> = problemas
+            .iter()
+            .map(|p| (p.variavel.as_str(), p.ausente))
+            .collect();
+        assert_eq!(
+            vars,
+            [("id", false), ("contexto", true), ("situacao", true)]
+        );
     }
 
     #[test]

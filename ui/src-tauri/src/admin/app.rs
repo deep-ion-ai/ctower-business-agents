@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use cba_core::dados::DiretorioDados;
 use serde::Serialize;
 use serde_json::json;
 
@@ -162,17 +163,26 @@ pub(super) fn nome_do_cliente(c: Option<ClientePreferido>) -> &'static str {
 }
 
 fn situacao(ctx: &Contexto, _: &Entrada) -> Resultado {
-    let s = primeiro_uso::situacao(&ctx.dados).map_err(ErroAdmin::falha_externa)?;
-    let conexoes = crate::conexoes::conexoes(&ctx.dados)
-        .map_err(ErroAdmin::falha_externa)?
-        .len();
+    let (dados, texto) = situacao_do_app(&ctx.dados).map_err(ErroAdmin::falha_externa)?;
+    Ok(Saida::nova(dados, texto))
+}
+
+/// O texto legível do `cba admin app situacao`, também o `{{situacao}}` do
+/// assistente de configuração (#498).
+pub fn texto_da_situacao(dados: &DiretorioDados) -> Result<String, String> {
+    situacao_do_app(dados).map(|(_, texto)| texto)
+}
+
+fn situacao_do_app(dados: &DiretorioDados) -> Result<(SituacaoApp, String), String> {
+    let s = primeiro_uso::situacao(dados)?;
+    let conexoes = crate::conexoes::conexoes(dados)?.len();
     let comando = comando_terminal::situacao();
     let pendencias = pendencias(&s);
     let mut texto = format!(
         "{} {}\nDiretório de dados: {}\n",
         cba_core::PRODUTO,
         cba_core::VERSAO,
-        ctx.dados.raiz().display()
+        dados.raiz().display()
     );
     texto.push_str(&match &s.base {
         Some(b) => format!("Base de conhecimento: {}\n", b.display()),
@@ -208,10 +218,10 @@ fn situacao(ctx: &Contexto, _: &Entrada) -> Resultado {
             ));
         }
     }
-    Ok(Saida::nova(
+    Ok((
         SituacaoApp {
             versao: cba_core::VERSAO,
-            diretorio_dados: ctx.dados.raiz().to_path_buf(),
+            diretorio_dados: dados.raiz().to_path_buf(),
             situacao: s,
             conexoes,
             comando_no_terminal: comando,

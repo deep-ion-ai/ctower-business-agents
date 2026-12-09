@@ -181,7 +181,12 @@ export function ConfigProjeto(props: PropsConfigProjeto) {
         tabIndex={0}
       >
         {aba === "geral" && (
-          <AbaVisaoGeral itens={itens} aoIr={irPara} aoIrParaAcessos={props.aoIrParaAcessos} />
+          <AbaVisaoGeral
+            itens={itens}
+            aoIr={irPara}
+            aoIrParaAcessos={props.aoIrParaAcessos}
+            projeto={{ id: projeto.id, nome: projeto.nome }}
+          />
         )}
         {aba === "codigo" && <AbaCodigoDemandas {...props} />}
         {aba === "leitura" && <AbaLeitura {...props} aoPendencia={setPendente} />}

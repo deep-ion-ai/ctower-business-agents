@@ -87,6 +87,19 @@ O valor lido entra no mascaramento central (#436) antes de qualquer outra coisa:
 
 O `cba admin` é para quem administra o app, não para o agente que analisa um sistema. Nas sessões abertas nas pastas de um projeto cadastrado, o receptor de hooks nega qualquer `Bash` ou `PowerShell` que execute `cba admin` (pelo nome `cba`, `cba.exe` ou pelo caminho do executável), com a explicação para o agente. `cba mcp`, `cba hook` e os outros modos não são afetados. Administre o app num terminal fora das pastas dos projetos.
 
+## O assistente de configuração do app
+
+O app oferece o `cba admin` a um agente pelo botão "Configurar com o assistente" (no primeiro uso, no Início e nas Configurações) e por "Resolver com o assistente" num passo da Saúde do cadastro que falhou. O botão abre o terminal embutido com o Claude Code na aba "Assistente de configuração", numa pasta própria do diretório de dados (`<dados>/assistente-configuracao/`), fora das pastas dos projetos: por isso a proteção acima não vale para ela.
+
+A cada abertura, o app recria nessa pasta:
+
+- `CLAUDE.md`: as regras fixas do assistente. Usar só o `cba admin`, pelo caminho do executável do app (funciona sem o `cba` no PATH), descobrindo os comandos por `cba admin esquema --json`; conferir com `app situacao` e `projeto saude` antes e depois de alterar; explicar cada alteração antes de fazer; nunca editar arquivos de configuração à mão; nunca pedir nem aceitar token ou senha na conversa (o agente diz onde informar a credencial, na tela de Conexões ou de Acessos, ou entrega o comando com `--credencial-stdin` para o analista rodar no próprio terminal).
+- `.claude/settings.local.json`: `allow` para as ações de leitura de cada grupo (`listar`, `mostrar`, `situacao`, `saude`, `testar`, `tipos`, `hosts`) e para `esquema`, que rodam sem pedir permissão. As demais ações pedem a aprovação do analista no Claude Code. A edição do diretório de dados é negada.
+
+A primeira mensagem é o prompt editável `_templates/prompts/assistente-configuracao.md` (Configurações › Modelos e prompts), com as variáveis `{{contexto}}` (o motivo da abertura), `{{situacao}}` (o texto de `cba admin app situacao`) e `{{projeto}}`. Sem base escolhida, vale o texto padrão do app. Com o Claude Desktop como cliente, ou sem o Claude Code instalado, os botões ficam desabilitados com a explicação.
+
+Na primeira abertura, o Claude Code pergunta uma vez se você confia na pasta do assistente.
+
 ## Exemplo de ponta a ponta
 
 ```sh

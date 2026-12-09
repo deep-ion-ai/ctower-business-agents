@@ -34,6 +34,7 @@ mod admin;
 mod alteracoes;
 mod ambiente_teste;
 mod analise;
+mod assistente;
 mod base;
 mod cli;
 mod clones;

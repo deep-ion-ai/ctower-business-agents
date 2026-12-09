@@ -877,6 +877,28 @@ fn cba_admin_e_negado_nas_sessoes_do_projeto() {
     }
 }
 
+/// A sessão do assistente de configuração (#498) roda fora das pastas dos
+/// projetos: o `cba admin` segue nela, e continua negado na sessão do projeto.
+#[test]
+fn cba_admin_segue_na_pasta_do_assistente_e_e_negado_no_projeto() {
+    let c = Cenario::novo();
+    let assistente = c.dados.assistente_configuracao();
+    fs::create_dir_all(&assistente).unwrap();
+    let comando = json!({
+        "tool_name": "Bash",
+        "tool_input": {"command": "/opt/cba/cba admin conexao criar --json"},
+    });
+    let mut entrada = comando.clone();
+    entrada["session_id"] = "sessao-do-assistente".into();
+    entrada["cwd"] = assistente.to_string_lossy().into_owned().into();
+    entrada["hook_event_name"] = "PreToolUse".into();
+    let r = tratar("PreToolUse", entrada.to_string().as_bytes(), &c.contexto());
+    assert_eq!(r, Resposta::seguir());
+
+    let r = c.enviar("PreToolUse", comando, &c.codigo);
+    assert_eq!(r.saida["hookSpecificOutput"]["permissionDecision"], "deny");
+}
+
 /// Workflow da análise (#371), com os payloads do Claude Code 2.1.331: o `Stop`
 /// logo depois do lançamento mantém a sessão ativa, os agentes e as fases do
 /// `journal.jsonl` vão para a análise e o aviso de fim fecha a execução.

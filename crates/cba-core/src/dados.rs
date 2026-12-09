@@ -115,6 +115,13 @@ impl DiretorioDados {
     pub fn workflows(&self) -> PathBuf {
         self.raiz.join("workflows")
     }
+
+    /// Pasta de trabalho do assistente de configuração (#498): o Claude Code do
+    /// assistente roda nela, fora das pastas dos projetos. O app a recria a cada
+    /// abertura (`CLAUDE.md` e `.claude/settings.local.json`).
+    pub fn assistente_configuracao(&self) -> PathBuf {
+        self.raiz.join("assistente-configuracao")
+    }
 }
 
 #[cfg(test)]

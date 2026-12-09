@@ -45,6 +45,7 @@ use std::io::{self, Write};
 use cba_core::dados::DiretorioDados;
 use serde_json::json;
 
+pub use app::texto_da_situacao;
 #[allow(unused_imports)]
 pub use registro::{Acao, Argumento, Contexto, Credencial, Entrada, Grupo, Opcao};
 #[allow(unused_imports)]
