@@ -134,26 +134,30 @@ pub fn situacao(dados: &DiretorioDados) -> Result<Situacao, String> {
 
 /// Grava o cliente preferido.
 pub fn escolher_cliente(dados: &DiretorioDados, cliente: ClientePreferido) -> Result<(), String> {
-    let mut p = Preferencias::ler(dados)?;
-    p.cliente = Some(cliente);
-    if p.primeiro_uso_concluido.is_none() {
-        p.primeiro_uso_concluido = Some(false);
-    }
-    p.gravar(dados)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
+        let mut p = Preferencias::ler(dados)?;
+        p.cliente = Some(cliente);
+        if p.primeiro_uso_concluido.is_none() {
+            p.primeiro_uso_concluido = Some(false);
+        }
+        p.gravar(dados)
+    })
 }
 
 /// Marca o primeiro uso como concluído. Exige a base e um projeto cadastrado.
 pub fn concluir_primeiro_uso(dados: &DiretorioDados) -> Result<(), String> {
-    let s = situacao(dados)?;
-    if s.base.is_none() {
-        return Err("escolha a pasta da base de conhecimento antes de concluir".into());
-    }
-    if s.projetos.is_empty() {
-        return Err("cadastre um projeto antes de concluir".into());
-    }
-    let mut p = Preferencias::ler(dados)?;
-    p.primeiro_uso_concluido = Some(true);
-    p.gravar(dados)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
+        let s = situacao(dados)?;
+        if s.base.is_none() {
+            return Err("escolha a pasta da base de conhecimento antes de concluir".into());
+        }
+        if s.projetos.is_empty() {
+            return Err("cadastre um projeto antes de concluir".into());
+        }
+        let mut p = Preferencias::ler(dados)?;
+        p.primeiro_uso_concluido = Some(true);
+        p.gravar(dados)
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -411,21 +415,23 @@ pub fn configurar_base(
     restricoes: &Restricoes,
     pasta: &str,
 ) -> Result<PathBuf, String> {
-    let avaliacao = avaliar_base(dados, restricoes, pasta)?;
-    if let Some(r) = avaliacao.recusa {
-        return Err(r);
-    }
-    let pasta = avaliacao.caminho;
-    cba_kb::Base::criar(&pasta).map_err(|e| match &e {
-        cba_kb::Erro::PastaDaBase { caminho, erro } => erro_de_criacao(caminho, erro),
-        _ => e.to_string(),
-    })?;
-    let mut config = Config::ler(dados).map_err(|e| e.to_string())?;
-    config.base = Some(pasta.clone());
-    config
-        .gravar(dados)
-        .map_err(|e| format!("não foi possível gravar a configuração: {e}"))?;
-    Ok(pasta)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
+        let avaliacao = avaliar_base(dados, restricoes, pasta)?;
+        if let Some(r) = avaliacao.recusa {
+            return Err(r);
+        }
+        let pasta = avaliacao.caminho;
+        cba_kb::Base::criar(&pasta).map_err(|e| match &e {
+            cba_kb::Erro::PastaDaBase { caminho, erro } => erro_de_criacao(caminho, erro),
+            _ => e.to_string(),
+        })?;
+        let mut config = Config::ler(dados).map_err(|e| e.to_string())?;
+        config.base = Some(pasta.clone());
+        config
+            .gravar(dados)
+            .map_err(|e| format!("não foi possível gravar a configuração: {e}"))?;
+        Ok(pasta)
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -863,35 +869,39 @@ pub fn cadastrar_projeto(
     dados: &DiretorioDados,
     pedido: &PedidoProjeto,
 ) -> Result<ProjetoCadastrado, String> {
-    let config = Config::ler(dados).map_err(|e| e.to_string())?;
-    if config.base.is_none() {
-        return Err("escolha a pasta da base de conhecimento antes de cadastrar o projeto".into());
-    }
-    let projeto = montar_projeto(dados, pedido)?;
-    let cadastro = Cadastro::em(dados.projetos());
-    cadastro.cadastrar(&projeto).map_err(|e| e.to_string())?;
-    let feito = (|| {
-        let inventario = cadastro
-            .inventariar(&projeto.id)
-            .map_err(|e| e.to_string())?;
-        let pasta = &projeto.pastas[0].caminho;
-        let notificador = Arc::new(DiarioEventos::do_diretorio(dados));
-        Ambiente::do_processo_com(pasta, Some(&projeto.id), dados, notificador)
-            .map_err(|e| e.to_string())?;
-        Ok::<_, String>(inventario)
-    })();
-    match feito {
-        Ok(inventario) => Ok(ProjetoCadastrado {
-            pastas: pastas_vista(&inventario),
-            inventario: resumo_inventario(&inventario),
-            id: projeto.id,
-            nome: projeto.nome,
-        }),
-        Err(e) => {
-            let _ = cadastro.remover(&projeto.id);
-            Err(e)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let config = Config::ler(dados).map_err(|e| e.to_string())?;
+        if config.base.is_none() {
+            return Err(
+                "escolha a pasta da base de conhecimento antes de cadastrar o projeto".into(),
+            );
         }
-    }
+        let projeto = montar_projeto(dados, pedido)?;
+        let cadastro = Cadastro::em(dados.projetos());
+        cadastro.cadastrar(&projeto).map_err(|e| e.to_string())?;
+        let feito = (|| {
+            let inventario = cadastro
+                .inventariar(&projeto.id)
+                .map_err(|e| e.to_string())?;
+            let pasta = &projeto.pastas[0].caminho;
+            let notificador = Arc::new(DiarioEventos::do_diretorio(dados));
+            Ambiente::do_processo_com(pasta, Some(&projeto.id), dados, notificador)
+                .map_err(|e| e.to_string())?;
+            Ok::<_, String>(inventario)
+        })();
+        match feito {
+            Ok(inventario) => Ok(ProjetoCadastrado {
+                pastas: pastas_vista(&inventario),
+                inventario: resumo_inventario(&inventario),
+                id: projeto.id,
+                nome: projeto.nome,
+            }),
+            Err(e) => {
+                let _ = cadastro.remover(&projeto.id);
+                Err(e)
+            }
+        }
+    })
 }
 
 // ---------------------------------------------------------------------------

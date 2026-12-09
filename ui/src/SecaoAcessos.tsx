@@ -16,10 +16,13 @@ import { Alerta, EstadoVazio, Secao, Selo } from "./componentes";
 import { ErroTecnico } from "./erroTecnico";
 import type { Configuracoes } from "./configuracoes";
 import { DialogoConfirmacao } from "./DialogoConfirmacao";
+import { useMudancasDoApp, type VigiarAvisos } from "./mudancasDoApp";
 import type { AlvoToken, ApiRepositorios, ForgeKind } from "./repositorios";
 import "./acessos.css";
 
 export type ApiSecaoAcessos = ApiAcessos & Pick<ApiRepositorios, "salvarToken">;
+
+const MUDANCAS_ACESSOS = ["configuracao"] as const;
 
 const FORJA: Record<ForgeKind, string> = { github: "GitHub", gitlab: "GitLab" };
 
@@ -44,6 +47,7 @@ export function SecaoAcessos({
   cfg,
   aoAbrirProjeto,
   agora = Date.now,
+  vigiar,
 }: {
   api: ApiSecaoAcessos;
   cfg: Pick<Configuracoes, "projetos">;
@@ -51,6 +55,8 @@ export function SecaoAcessos({
   aoAbrirProjeto?: (projetoId: string) => void;
   /** Relógio (milissegundos), para os testes. */
   agora?: () => number;
+  /** Vigia do diário do app (#493); o padrão é a do Tauri. */
+  vigiar?: VigiarAvisos;
 }) {
   const [extras, setExtras] = useState<HostCadastrado[]>([]);
   const [estados, setEstados] = useState<Record<string, EstadoToken>>({});
@@ -58,6 +64,8 @@ export function SecaoAcessos({
   const [adicionando, setAdicionando] = useState(false);
   const [recarga, setRecarga] = useState(0);
   const reler = useCallback(() => setRecarga((r) => r + 1), []);
+  // Hosts e tokens mudados por fora (ex.: `cba admin` no terminal, #493).
+  useMudancasDoApp(MUDANCAS_ACESSOS, reler, vigiar);
 
   const hosts = useMemo(() => hostsDosProjetos(cfg, extras), [cfg, extras]);
   const proprios = useMemo(() => repositoriosComTokenProprio(cfg), [cfg]);

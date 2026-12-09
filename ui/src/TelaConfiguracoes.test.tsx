@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { AvisoAnalise } from "./analise";
 import { TelaConfiguracoes } from "./TelaConfiguracoes";
 import { clientesProntos } from "./test/falsos";
 import {
   BASE,
+  PASTA_CLONES,
   TEXTOS,
   apiConfiguracoesFalsa,
   configuracoesFicticias,
@@ -680,6 +682,88 @@ describe("TelaConfiguracoes", () => {
       expect(await menu().findByText("Nenhum projeto cadastrado.")).toBeInTheDocument();
       expect(menu().getByRole("button", { name: "Aparência" })).toHaveAttribute("aria-current", "page");
       expect(aoMudarProjetos).toHaveBeenCalled();
+    });
+  });
+
+  describe("ao vivo pelo diário do app (#493)", () => {
+    /** Vigia falsa: todo assinante recebe os avisos. */
+    function vigiaFalsa() {
+      const assinantes: ((a: AvisoAnalise) => void)[] = [];
+      const vigiar = vi.fn((_p: string, f: (a: AvisoAnalise) => void) => {
+        assinantes.push(f);
+        return Promise.resolve(() => undefined);
+      });
+      const avisar = (mudanca: string) =>
+        act(async () =>
+          assinantes.forEach((f) => f({ tipo: "mudanca", analise: "", mudanca, versao: 0 })),
+        );
+      return { vigiar, avisar };
+    }
+
+    function montarAoVivo(api = apiConfiguracoesFalsa(), secao: string) {
+      localStorage.setItem(CHAVE_SECAO, secao);
+      const vigia = vigiaFalsa();
+      render(<TelaConfiguracoes api={api} vigiar={vigia.vigiar} />);
+      return { api, ...vigia };
+    }
+
+    it("projeto cadastrado pelo terminal aparece no menu, sem relê-lo pelas conexões", async () => {
+      const api = apiConfiguracoesFalsa();
+      const { vigiar, avisar } = montarAoVivo(api, "aparencia");
+      await menu().findByRole("button", { name: "Faturamento Exemplo" });
+      await waitFor(() => expect(vigiar).toHaveBeenCalledWith("_app", expect.any(Function)));
+      const cfg = configuracoesFicticias();
+      api.configuracoes.mockResolvedValue({
+        ...cfg,
+        projetos: [...cfg.projetos, { ...cfg.projetos[0], id: "estoque-exemplo", nome: "Estoque Exemplo" }],
+      });
+
+      await avisar("conexoes");
+      expect(api.configuracoes).toHaveBeenCalledTimes(1);
+
+      await avisar("projetos");
+      expect(await menu().findByRole("button", { name: "Estoque Exemplo" })).toBeInTheDocument();
+      expect(api.configuracoes).toHaveBeenCalledTimes(2);
+      expect(api.escolherCliente).not.toHaveBeenCalled();
+    });
+
+    it("cliente de IA trocado pelo terminal muda a escolha na tela", async () => {
+      const api = apiConfiguracoesFalsa();
+      const { avisar } = montarAoVivo(api, "assistente");
+      expect(await screen.findByRole("radio", { name: /Claude Desktop/ })).toBeChecked();
+      api.configuracoes.mockResolvedValue(configuracoesFicticias({ cliente: "terminalEmbutido" }));
+
+      await avisar("configuracao");
+      await waitFor(() => expect(screen.getByRole("radio", { name: /terminal do app/ })).toBeChecked());
+      // Reler não grava de novo.
+      expect(api.escolherCliente).not.toHaveBeenCalled();
+    });
+
+    it("pasta dos clones trocada pelo terminal é relida, sem apagar o que está sendo digitado", async () => {
+      const api = apiConfiguracoesFalsa();
+      const { avisar } = montarAoVivo(api, "pasta");
+      const campo = await screen.findByRole("textbox", { name: "Pasta dos clones" });
+      await waitFor(() => expect(campo).toHaveValue(PASTA_CLONES));
+
+      api.pastaClones.mockResolvedValue("/Users/analista/repos-novos");
+      await avisar("configuracao");
+      await waitFor(() => expect(campo).toHaveValue("/Users/analista/repos-novos"));
+
+      fireEvent.change(campo, { target: { value: "/Users/analista/digitando" } });
+      api.pastaClones.mockResolvedValue("/Users/analista/outra");
+      await avisar("configuracao");
+      await waitFor(() => expect(api.pastaClones).toHaveBeenCalledTimes(3));
+      expect(campo).toHaveValue("/Users/analista/digitando");
+      expect(api.definirPastaClones).not.toHaveBeenCalled();
+    });
+
+    it("Comando no terminal fica no grupo App", async () => {
+      montar();
+      const app = within(await menu().findByRole("group", { name: "App" }));
+      fireEvent.click(app.getByRole("button", { name: "Comando no terminal" }));
+      expect(
+        await screen.findByRole("heading", { name: "Comando cba no terminal" }),
+      ).toBeInTheDocument();
     });
   });
 

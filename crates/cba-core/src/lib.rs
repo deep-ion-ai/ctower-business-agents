@@ -35,7 +35,9 @@
 //! - [`entregaveis`]: os entregáveis gerados numa demanda a partir de uma análise
 //!   validada (#463): rascunhos versionados, revisão final obrigatória e envios.
 //! - [`ambiente`]: identificação do projeto pelo diretório de trabalho do processo.
-//! - [`config`], [`dados`] e [`log`]: configuração, diretório de dados e log.
+//! - [`config`], [`dados`] e [`log`]: configuração, diretório de dados e log;
+//!   [`configuracao`]: a trava das alterações da configuração do app e o aviso
+//!   às telas (#493).
 //!
 //! Dependências: `cba-kb` (base de conhecimento) e `cba-index` (cadastro e escopo do
 //! projeto). As crates de cima (`cba-tools`, `cba-mcp`, o app) usam este núcleo.
@@ -48,6 +50,7 @@ pub mod cenarios;
 pub mod codigo_da_sessao;
 pub mod conducao;
 pub mod config;
+pub mod configuracao;
 pub mod consultas;
 pub mod dados;
 pub mod diagramas;

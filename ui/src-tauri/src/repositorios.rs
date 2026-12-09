@@ -35,30 +35,32 @@ pub fn salvar_repositorios(
     projeto: &str,
     mut novos: Repositorios,
 ) -> Result<Repositorios, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    novos.docs = novos.docs.as_ref().map(|d| d.normalizado());
-    // Cadastros que apontam para conexões (#437) recebem delas o host e a URL,
-    // e deixam a credencial antiga.
-    crate::conexoes::aplicar_conexoes(&mut novos, &crate::conexoes::conexoes(dados)?)?;
-    p.repositorios.validar_troca(&novos)?;
-    novos.validar()?;
-    let docs_mudou = p.repositorios.docs != novos.docs;
-    let docs_removido = p.repositorios.docs.is_some() && novos.docs.is_none();
-    p.repositorios = novos;
-    let cadastro = Cadastro::em(dados.projetos());
-    if docs_mudou {
-        cadastro.ajustar(&p).map_err(|e| e.to_string())?;
-    } else {
-        cadastro.salvar(&p).map_err(|e| e.to_string())?;
-    }
-    // Sem destino, a cópia da documentação externa (#277) sai da base.
-    if docs_removido
-        && let Ok(amb) = crate::analise::ambiente(dados, projeto)
-        && let Err(e) = cba_kb::externos::remover_tudo(&amb.kb)
-    {
-        tracing::warn!(erro = %e, "documentação externa não removida da base");
-    }
-    Ok(p.repositorios)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        novos.docs = novos.docs.as_ref().map(|d| d.normalizado());
+        // Cadastros que apontam para conexões (#437) recebem delas o host e a URL,
+        // e deixam a credencial antiga.
+        crate::conexoes::aplicar_conexoes(&mut novos, &crate::conexoes::conexoes(dados)?)?;
+        p.repositorios.validar_troca(&novos)?;
+        novos.validar()?;
+        let docs_mudou = p.repositorios.docs != novos.docs;
+        let docs_removido = p.repositorios.docs.is_some() && novos.docs.is_none();
+        p.repositorios = novos;
+        let cadastro = Cadastro::em(dados.projetos());
+        if docs_mudou {
+            cadastro.ajustar(&p).map_err(|e| e.to_string())?;
+        } else {
+            cadastro.salvar(&p).map_err(|e| e.to_string())?;
+        }
+        // Sem destino, a cópia da documentação externa (#277) sai da base.
+        if docs_removido
+            && let Ok(amb) = crate::analise::ambiente(dados, projeto)
+            && let Err(e) = cba_kb::externos::remover_tudo(&amb.kb)
+        {
+            tracing::warn!(erro = %e, "documentação externa não removida da base");
+        }
+        Ok(p.repositorios)
+    })
 }
 
 /// Confere as integrações cadastradas, passo a passo.

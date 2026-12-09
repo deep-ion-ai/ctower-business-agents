@@ -78,7 +78,10 @@ fn retrato(dados: &DiretorioDados) -> Vec<(String, String)> {
                 let p = e.path();
                 if p.is_dir() {
                     pilha.push(p);
-                } else if !p.to_string_lossy().contains(".antes-conexoes-") {
+                } else if !p.to_string_lossy().contains(".antes-conexoes-")
+                    // A trava da configuração (#493) não é conteúdo.
+                    && p.file_name().is_none_or(|n| n != ".trava")
+                {
                     v.push((
                         p.display().to_string(),
                         std::fs::read_to_string(&p).unwrap_or_default(),

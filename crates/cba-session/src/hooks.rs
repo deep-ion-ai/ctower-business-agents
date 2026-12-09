@@ -7,11 +7,14 @@
 //!
 //! # Regras
 //!
-//! - **Nunca bloqueia**, exceto pela proteção opcional. A resposta é sempre código 0
-//!   com um JSON válido (`{}`, ou o contexto do `SessionStart`). Entrada inválida,
-//!   evento desconhecido, base inacessível ou falha ao gravar só vão para o log. Com
-//!   a proteção contra edição ligada para o projeto ([`crate::protecao`]), o
-//!   `PreToolUse` de `Bash` e `PowerShell` responde `deny`.
+//! - **Nunca bloqueia**, exceto pela proteção opcional e pelo `cba admin`. A resposta
+//!   é sempre código 0 com um JSON válido (`{}`, ou o contexto do `SessionStart`).
+//!   Entrada inválida, evento desconhecido, base inacessível ou falha ao gravar só
+//!   vão para o log. Com a proteção contra edição ligada para o projeto
+//!   ([`crate::protecao`]), o `PreToolUse` de `Bash` e `PowerShell` responde `deny`.
+//!   Com ou sem ela, um `Bash` ou `PowerShell` que executa `cba admin`
+//!   ([`crate::protecao::executa_cba_admin`]) é negado nas sessões de projeto: a
+//!   administração do app não é do agente de análise (#493).
 //! - **Rápido** (meta: menos de 200 ms). Os hooks ficam no `.claude/settings.local.json`
 //!   da raiz de cada pasta cadastrada (#304) e só disparam nas sessões desses
 //!   repositórios e pastas; numa pasta do repositório fora do cadastro (ou com hooks
@@ -256,6 +259,16 @@ pub fn contexto_inicial(inicio: &InicioDeSessao) -> Option<String> {
     ))
 }
 
+/// Por que o `PreToolUse` foi negado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Negacao {
+    /// A proteção contra edição está ligada e a ferramenta é de shell.
+    Protecao,
+    /// O comando de shell executa `cba admin`, que não vale nas sessões de
+    /// análise (#493), com ou sem a proteção.
+    Admin,
+}
+
 /// Como terminou o tratamento de um evento (para o log, sem identificadores).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Desfecho {
@@ -270,11 +283,11 @@ pub enum Desfecho {
     /// Sessão fora das pastas dos projetos cadastrados: nada gravado.
     ForaDeProjeto,
     /// Sessão de um projeto; `gravou` diz se o registro mudou e `negar`, se a
-    /// ferramenta do `PreToolUse` foi negada pela proteção.
+    /// ferramenta do `PreToolUse` foi negada, e por quê.
     Sessao {
         inicio: Option<InicioDeSessao>,
         gravou: bool,
-        negar: bool,
+        negar: Option<Negacao>,
     },
     /// Falha ao ler ou gravar; a sessão segue assim mesmo.
     Falha(&'static str),
@@ -289,7 +302,14 @@ impl Desfecho {
             Self::SemDados => "sem_dados",
             Self::SemSessao => "sem_sessao",
             Self::ForaDeProjeto => "fora_de_projeto",
-            Self::Sessao { negar: true, .. } => "negado_pela_protecao",
+            Self::Sessao {
+                negar: Some(Negacao::Protecao),
+                ..
+            } => "negado_pela_protecao",
+            Self::Sessao {
+                negar: Some(Negacao::Admin),
+                ..
+            } => "negado_cba_admin",
             Self::Sessao { gravou: true, .. } => "registrado",
             Self::Sessao { gravou: false, .. } => "sem_mudanca",
             Self::Falha(motivo) => motivo,
@@ -318,7 +338,14 @@ pub fn tratar(evento: &str, mut entrada: impl Read, contexto: &Contexto) -> Resp
             Some(texto) => Resposta::com_contexto(evento, &texto),
             None => Resposta::seguir(),
         },
-        Desfecho::Sessao { negar: true, .. } => Resposta::negar(protecao::MOTIVO),
+        Desfecho::Sessao {
+            negar: Some(Negacao::Protecao),
+            ..
+        } => Resposta::negar(protecao::MOTIVO),
+        Desfecho::Sessao {
+            negar: Some(Negacao::Admin),
+            ..
+        } => Resposta::negar(protecao::MOTIVO_ADMIN),
         _ => Resposta::seguir(),
     };
 
@@ -496,11 +523,23 @@ fn receber(evento: &str, dados: &Value, contexto: &Contexto) -> Desfecho {
                 origem: atual.and_then(|r| r.origem.clone()),
                 regras: regras_do_projeto(dados_app, &projeto),
             });
-            let negar = evento == "PreToolUse"
+            let shell = evento == "PreToolUse"
                 && texto_de(dados, "tool_name")
-                    .is_some_and(|t| protecao::FERRAMENTAS_NEGADAS_PELO_HOOK.contains(&t))
-                && protecao::protegido(dados_app, &projeto);
-            if !negar {
+                    .is_some_and(|t| protecao::FERRAMENTAS_NEGADAS_PELO_HOOK.contains(&t));
+            let negar = if !shell {
+                None
+            } else if dados
+                .get("tool_input")
+                .and_then(|i| texto_de(i, "command"))
+                .is_some_and(protecao::executa_cba_admin)
+            {
+                Some(Negacao::Admin)
+            } else if protecao::protegido(dados_app, &projeto) {
+                Some(Negacao::Protecao)
+            } else {
+                None
+            };
+            if negar.is_none() {
                 acompanhar_alteracoes(evento, dados, id, dados_app, &contexto.fundo);
             }
             if let (Some(ev), Some(r)) = (&do_workflow, atual) {
