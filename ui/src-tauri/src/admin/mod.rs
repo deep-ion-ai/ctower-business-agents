@@ -23,6 +23,7 @@
 //! ajuda e o esquema saem do registro sozinhos; o guia `docs/cli.md` ganha a
 //! seção do grupo.
 
+mod acesso;
 mod ajuda;
 mod app;
 mod conexao;
@@ -47,7 +48,7 @@ pub use saida::{Codigo, ErroAdmin, Resultado, Saida};
 
 /// Grupos do `cba admin`, na ordem da ajuda. Cada sub-issue do épico #492
 /// acrescenta o seu.
-pub const GRUPOS: &[Grupo] = &[app::GRUPO, conexao::GRUPO];
+pub const GRUPOS: &[Grupo] = &[app::GRUPO, conexao::GRUPO, acesso::GRUPO];
 
 /// O que os argumentos pedem.
 #[derive(Debug)]

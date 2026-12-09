@@ -42,6 +42,17 @@ pub fn rodar() {
     }
     let sessoes = terminal::Estado::default();
     let vigias = Arc::new(vigia::Vigias::padrao());
+    // Tokens e credenciais trocados por outro processo (`cba admin`) valem na hora:
+    // o cache de credenciais deste processo não sabe do chaveiro mudado por fora.
+    vigias.assinar(cba_core::configuracao::DIARIO_DO_APP, |a| {
+        if let vigia::Aviso::Mudanca {
+            mudanca: cba_core::eventos::Mudanca::Configuracao | cba_core::eventos::Mudanca::Conexoes,
+            ..
+        } = a
+        {
+            cba_repos::providers::Resolvedor::global().esquecer_tudo();
+        }
+    });
     tauri::Builder::default()
         // Abre os links oficiais da orientação dos clientes no navegador (só os
         // domínios liberados em capabilities/default.json) e, pelo Rust, os links

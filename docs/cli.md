@@ -163,6 +163,47 @@ Códigos desta família:
 
 `testar` devolve em `dados.passos` cada passo (`id`, `rotulo`, `situacao` = `ok`, `falhou` ou `pulado`, `detalhe`, `orientacao` quando falha). Se algum falhar, sai com 5 e os mesmos dados vão em `erro.detalhes`; no modo texto, o erro traz cada passo e o "Como resolver".
 
+### `acesso`
+
+Os hosts do GitHub e do GitLab e os tokens (PAT) de cada um, como a seção **Acessos** das Configurações. O token vai para o chaveiro do sistema, e é de lá que o clone, o sync de issues e a publicação o leem: um token guardado aqui vale sem passar pela tela. Nenhum comando aceita o token como argumento, e nenhum o mostra: a saída traz só se há token (`guardado`) e de onde ele vem (`origem`: `chaveiro`, `comando` ou `nenhuma`), nunca o valor nem o texto do comando.
+
+| Comando | O que faz |
+|---|---|
+| `acesso hosts` | os hosts conhecidos (`github.com`, os dos projetos e os acrescentados à mão), quem usa cada um, o estado do token e o último teste; e os repositórios com token próprio ou comando |
+| `acesso host adicionar <host> [--forja github\|gitlab]` | acrescenta o host à lista (sem token ainda). A forja é `github` para `github.com` e `gitlab` para os outros |
+| `acesso host remover <host> --confirmar` | apaga o token e o comando do host e o tira dos acrescentados à mão. Os repositórios com token próprio não mudam |
+| `acesso token <host> --credencial-stdin` ou `--credencial-env NOME` | guarda o token global do host no chaveiro (e esquece o comando e o último teste) |
+| `acesso token <host> --comando "<cmd>"` | usa um comando que imprime o token, no lugar do token guardado (que é apagado) |
+| `acesso token <host> apagar --confirmar` | apaga o token e o comando do host; o host fica na lista |
+| `acesso token-repositorio <host>/<caminho> --credencial-stdin` ou `--credencial-env NOME` | guarda o token só desse repositório. Vale quando o cadastro do repositório usa "token só deste repositório" |
+| `acesso token-repositorio <host>/<caminho> apagar --confirmar` | apaga o token do repositório (ele volta ao token do host) |
+| `acesso testar <host>` | testa o token do host na API da forja (precisa de `gh` ou `glab`; sem eles, testa pelo git num repositório que usa o host) e guarda o resultado |
+| `acesso testar --repositorio <host>/<caminho>` | testa o acesso de leitura ao repositório com o token que ele usa (próprio, comando ou do host) |
+
+Em `token` e `token-repositorio`, uma forma por vez: o token (`--credencial-*`), `--comando` ou `apagar`. O host é só o nome (`github.com`, sem `https://` nem caminho); o repositório é `host/caminho` (`github.com/dono/repo`).
+
+```sh
+cba admin acesso host adicionar gitlab.empresa.com
+cba admin acesso token gitlab.empresa.com --credencial-env GITLAB_TOKEN
+cba admin acesso testar gitlab.empresa.com
+cba admin acesso token github.com --comando "pass show github | head -1"
+cba admin acesso token-repositorio github.com/dono/web --credencial-env GH_WEB_TOKEN
+cba admin acesso token gitlab.empresa.com apagar            # erro 1: diz o que faria
+cba admin acesso token gitlab.empresa.com apagar --confirmar
+```
+
+`testar` separa as falhas pela mensagem, todas com código 5 (`falha_externa`):
+
+| Mensagem começa com | Quando |
+|---|---|
+| `token recusado pela API do GitHub:` (ou `GitLab`) | a forja respondeu e recusou o token (inválido, expirado, revogado, sem permissão) |
+| `host inacessível:` | não houve resposta: DNS, conexão, tempo, certificado |
+| `o teste de … falhou:` | outra falha, como a CLI da forja (`gh`, `glab`) não instalada |
+
+Sem token guardado, ou com o repositório usando um token próprio que não está no chaveiro, o código é 3 (`nao_encontrado`). Um token guardado para um host que ainda não está na lista das telas vale (o clone o usa), mas sai um aviso no stderr com o `host adicionar` que faz o host aparecer lá.
+
+Com o app aberto: um token guardado ou apagado pelo CLI avisa as telas (Acessos se atualiza sozinha) e o app esvazia o cache de credenciais do processo, então o novo valor vale na hora.
+
 ## Para quem acrescenta um grupo
 
 O registro fica em `ui/src-tauri/src/admin/`. Um grupo novo é um arquivo `admin/<grupo>.rs` com `pub const GRUPO: Grupo` e uma linha em `admin::GRUPOS`. Cada ação declara os argumentos, as opções, se é destrutiva, se tem prévia e se recebe credencial; a leitura dos argumentos, a ajuda e o esquema saem dessa declaração. A ação:
