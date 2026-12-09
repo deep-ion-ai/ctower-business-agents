@@ -13,6 +13,11 @@ Prefira baixar, ler e só então rodar: o cabeçalho de cada script explica como
 
 - Mostram o plano e pedem confirmação (`--yes` / `-Yes` / `CBA_YES=1` para não perguntar).
 - **App:** baixam o instalador da release, conferem o SHA-256 contra o `SHA256SUMS` da mesma release (divergência aborta sem instalar nada) e instalam por usuário: `~/Applications` no macOS, `%LOCALAPPDATA%\Ctower Business Agents` no Windows, com o atalho do menu Iniciar criado pelo instalador. Não reinstalam a mesma versão.
+- **Comando `cba` no terminal:** depois de instalar, `cba --version` funciona num terminal novo, sem administrador:
+  - **Windows:** a pasta do app (`%LOCALAPPDATA%\Ctower Business Agents`, onde fica o `cba.exe`) entra no PATH do usuário. Quem faz isso é o próprio instalador do app ([`ui/src-tauri/windows/hooks.nsh`](../../ui/src-tauri/windows/hooks.nsh)), que tira a entrada ao desinstalar; o `install.ps1` confere e completa (versões antigas do instalador ou PATH longo demais para o NSIS).
+  - **macOS:** `~/.local/bin/cba` é um link para o executável dentro do app em `~/Applications` (atualizar o app atualiza o comando).
+  - **Linux** (`--from-source`): o executável é copiado para `~/.local/bin/cba`.
+  - No macOS e no Linux, se `~/.local/bin` não estiver no PATH, o `install.sh` acrescenta ao `~/.zprofile` (macOS) ou ao `~/.profile` (Linux), e também ao `~/.bash_profile` se ele existir, um bloco marcado com `# cba: comando do Ctower Business Agents`. Não duplica o bloco e não mexe no perfil que já cuida do `~/.local/bin`. Quem instalou pelo DMG, sem o script, instala o comando pelas Configurações do app, com o mesmo bloco.
 - **git:** Command Line Tools da Apple (janela do sistema) ou `winget install --id Git.Git --scope user`.
 - **WebView2** (Windows 10): instalador oficial da Microsoft, por usuário, com a assinatura conferida.
 - **Claude Code e Claude Desktop:** só mostram o comando oficial da Anthropic e o link de download. O login (`/login`) é do analista. Executar o instalador oficial do Claude Code com confirmação depende da #43.

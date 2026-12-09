@@ -231,6 +231,34 @@ describe("Navegacao", () => {
     await waitFor(() => expect(item("Atividades")).toHaveTextContent(/^Atividades$/));
   });
 
+  it("projeto cadastrado pelo terminal entra no seletor pelo diário do app (#493)", async () => {
+    const conhecimento = apiConhecimentoFalsa();
+    const { analise } = montar(conhecimento);
+    await waitFor(() => expect(analise.api.vigiar).toHaveBeenCalledWith("_app", expect.any(Function)));
+    fireEvent.click(await screen.findByRole("button", { name: /Projeto: Faturamento Exemplo/ }));
+    const lista = () => within(screen.getByRole("listbox", { name: "Projetos" }));
+    expect(lista().queryByRole("option", { name: /Empréstimos/ })).not.toBeInTheDocument();
+    const lidas = conhecimento.api.situacao.mock.calls.length;
+
+    // Aviso de uma análise não relê a lista de projetos.
+    await act(async () =>
+      analise.avisar({ tipo: "mudanca", analise: "A-0002", mudanca: "sessao", versao: 3 }),
+    );
+    expect(conhecimento.api.situacao).toHaveBeenCalledTimes(lidas);
+
+    conhecimento.api.situacao.mockResolvedValue({
+      base: "/base",
+      projetos: [
+        { id: PROJETO, nome: "Faturamento Exemplo" },
+        { id: OUTRO, nome: "Empréstimos" },
+      ],
+    });
+    await act(async () =>
+      analise.avisar({ tipo: "mudanca", analise: "", mudanca: "projetos", versao: 0 }),
+    );
+    expect(await lista().findByRole("option", { name: /Empréstimos/ })).toBeInTheDocument();
+  });
+
   it("o selo soma o ambiente a preparar e deixa de fora as demandas novas, ocultas até a #322", async () => {
     const conhecimento = apiConhecimentoFalsa();
     const resumo = resumoFicticio();

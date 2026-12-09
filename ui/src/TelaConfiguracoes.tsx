@@ -3,6 +3,7 @@ import { mensagemDe } from "./analise";
 import { Alerta } from "./componentes";
 import { ConfigAparencia } from "./ConfigAparencia";
 import { ConfigAssistente } from "./ConfigAssistente";
+import { ConfigComandoTerminal } from "./ConfigComandoTerminal";
 import { ConfigModelos } from "./ConfigModelos";
 import { ConfigPastaBase } from "./ConfigPastaBase";
 import { ConfigProjeto } from "./ConfigProjeto";
@@ -14,6 +15,7 @@ import {
   type TextoEditavel,
 } from "./configuracoes";
 import { escolhaEfetiva, useEscolhaLembrada, type Escolha } from "./configSecoes";
+import { apiComandoTerminalTauri, type ApiComandoTerminal } from "./comandoTerminal";
 import { apiConexoesTauri, type ApiConexoes } from "./conexoes";
 import { ProvedorConexoes } from "./ConexoesContexto";
 import { DialogoConfirmacao } from "./DialogoConfirmacao";
@@ -21,6 +23,7 @@ import { EditorTexto } from "./EditorTexto";
 import { EditorWorkflow, type PainelWorkflow } from "./EditorWorkflow";
 import { MenuConfiguracoes } from "./MenuConfiguracoes";
 import { ModalNovoProjeto } from "./ModalNovoProjeto";
+import { useMudancasDoApp, type VigiarAvisos } from "./mudancasDoApp";
 import { useEstadoProjetos } from "./pendenciasProjetos";
 import { SecaoAcessos } from "./SecaoAcessos";
 import { SecaoClones } from "./SecaoClones";
@@ -32,6 +35,13 @@ interface PropsTela {
   api?: ApiConfiguracoes;
   /** Configurações › Workflows (#372). */
   apiWorkflows?: ApiWorkflows;
+  /** Configurações › Comando no terminal (#493). */
+  apiComandoTerminal?: ApiComandoTerminal;
+  /**
+   * Vigia do diário do app (#493): o `cba admin` no terminal mudou conexões, projetos
+   * ou preferências, e a tela relê. O padrão é a do Tauri.
+   */
+  vigiar?: VigiarAvisos;
   /** Os projetos ou a base mudaram: as outras telas devem reler. */
   aoMudarProjetos?: () => void;
   /** O editor de textos tem (ou deixou de ter) alterações sem salvar. */
@@ -63,7 +73,8 @@ interface PropsTela {
  * projeto, mais “+ Novo projeto”, que abre o assistente de cadastro). O conteúdo da
  * direita mostra só a seção escolhida, lembrada ao voltar para a tela. Cada seção é um
  * componente próprio (`Config*`); aqui ficam a leitura das configurações, o editor de
- * textos embutido e a escolha da seção.
+ * textos embutido e a escolha da seção. As configurações se releem quando o diário do
+ * app avisa que os projetos ou as preferências mudaram (ex.: `cba admin`, #493).
  */
 export function TelaConfiguracoes({
   apiConexoes = apiConexoesTauri,
@@ -72,7 +83,7 @@ export function TelaConfiguracoes({
   // O provedor fica por fora da tela inteira (inclusive do “Carregando”), para a
   // estrutura não mudar quando as configurações chegam.
   return (
-    <ProvedorConexoes api={apiConexoes}>
+    <ProvedorConexoes api={apiConexoes} vigiar={props.vigiar}>
       <TelaConfiguracoesSemConexoes {...props} />
     </ProvedorConexoes>
   );
@@ -81,6 +92,8 @@ export function TelaConfiguracoes({
 function TelaConfiguracoesSemConexoes({
   api = apiConfiguracoesTauri,
   apiWorkflows = apiWorkflowsTauri,
+  apiComandoTerminal = apiComandoTerminalTauri,
+  vigiar,
   aoMudarProjetos,
   aoPendencia,
   projetoFixo,
@@ -144,6 +157,8 @@ function TelaConfiguracoesSemConexoes({
   }, [api]);
 
   useEffect(carregar, [carregar]);
+  // Só relê: a gravação do próprio app também avisa, e reler não grava de novo.
+  useMudancasDoApp(MUDANCAS_RELIDAS, carregar, vigiar);
 
   const mudou = () => {
     carregar();
@@ -244,17 +259,19 @@ function TelaConfiguracoesSemConexoes({
               <ConfigAssistente api={api} cliente={cfg.cliente} aoMudar={carregar} />
             )}
             {escolha.secao === "conexoes" && <SecaoConexoes />}
+            {escolha.secao === "terminal" && <ConfigComandoTerminal api={apiComandoTerminal} />}
             {escolha.secao === "acessos" && (
               <SecaoAcessos
                 api={api}
                 cfg={cfg}
                 aoAbrirProjeto={abrirProjeto}
+                vigiar={vigiar}
               />
             )}
             {escolha.secao === "pasta" && (
               <>
                 <ConfigPastaBase api={api} cfg={cfg} aoMudar={mudou} />
-                <SecaoClones api={api} />
+                <SecaoClones api={api} vigiar={vigiar} />
               </>
             )}
             {escolha.secao === "modelos" && (
@@ -366,3 +383,6 @@ function TelaConfiguracoesSemConexoes({
 }
 
 const SEM_PROJETOS: Configuracoes["projetos"] = [];
+
+/** O que relê as configurações: a lista de projetos, a base e o cliente de IA. */
+const MUDANCAS_RELIDAS = ["projetos", "configuracao"] as const;

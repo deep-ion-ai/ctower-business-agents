@@ -116,72 +116,74 @@ pub fn salvar(
     projeto: &str,
     entrada: EntradaAmbiente,
 ) -> Result<SituacaoAmbienteTeste, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    let anterior = p.ambiente_teste.clone().unwrap_or_default();
-    let antigos: HashSet<&str> = anterior.usuarios.iter().map(|u| u.id.as_str()).collect();
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        let anterior = p.ambiente_teste.clone().unwrap_or_default();
+        let antigos: HashSet<&str> = anterior.usuarios.iter().map(|u| u.id.as_str()).collect();
 
-    let mut novo = AmbienteTeste {
-        url: entrada.url,
-        observacoes: entrada.observacoes,
-        ..Default::default()
-    };
-    // Proximo identificador livre também entre os antigos, para não reaproveitar
-    // o de quem acabou de sair (a senha dele ainda está no chaveiro).
-    let mut reservados = anterior.clone();
-    let mut senhas = Vec::new();
-    for u in entrada.usuarios {
-        let id = match u.id.as_deref().map(str::trim) {
-            Some(id) if antigos.contains(id) => id.to_string(),
-            _ => {
-                let id = reservados.proximo_id();
-                reservados.usuarios.push(UsuarioTeste {
-                    id: id.clone(),
-                    ..Default::default()
-                });
-                id
-            }
+        let mut novo = AmbienteTeste {
+            url: entrada.url,
+            observacoes: entrada.observacoes,
+            ..Default::default()
         };
-        if let Some(s) = u.senha.filter(|s| !s.is_empty()) {
-            if s.chars().count() > MAX_SENHA {
-                return Err(format!(
-                    "a senha do usuário {:?} passa de {MAX_SENHA} caracteres",
-                    u.usuario.trim()
-                ));
+        // Proximo identificador livre também entre os antigos, para não reaproveitar
+        // o de quem acabou de sair (a senha dele ainda está no chaveiro).
+        let mut reservados = anterior.clone();
+        let mut senhas = Vec::new();
+        for u in entrada.usuarios {
+            let id = match u.id.as_deref().map(str::trim) {
+                Some(id) if antigos.contains(id) => id.to_string(),
+                _ => {
+                    let id = reservados.proximo_id();
+                    reservados.usuarios.push(UsuarioTeste {
+                        id: id.clone(),
+                        ..Default::default()
+                    });
+                    id
+                }
+            };
+            if let Some(s) = u.senha.filter(|s| !s.is_empty()) {
+                if s.chars().count() > MAX_SENHA {
+                    return Err(format!(
+                        "a senha do usuário {:?} passa de {MAX_SENHA} caracteres",
+                        u.usuario.trim()
+                    ));
+                }
+                senhas.push((id.clone(), Secret::new(s)));
             }
-            senhas.push((id.clone(), Secret::new(s)));
+            novo.usuarios.push(UsuarioTeste {
+                id,
+                usuario: u.usuario,
+                perfil: u.perfil,
+                descricao: u.descricao,
+            });
         }
-        novo.usuarios.push(UsuarioTeste {
-            id,
-            usuario: u.usuario,
-            perfil: u.perfil,
-            descricao: u.descricao,
-        });
-    }
-    let novo = novo.normalizado();
-    novo.validar()?;
+        let novo = novo.normalizado();
+        novo.validar()?;
 
-    for (id, senha) in &senhas {
-        chaveiro.gravar(&conta_senha(&p.id, id), senha)?;
-    }
-    p.ambiente_teste = Some(novo);
-    Cadastro::em(dados.projetos())
-        .salvar(&p)
-        .map_err(|e| e.to_string())?;
-    let atuais: HashSet<&str> = p
-        .ambiente_teste
-        .iter()
-        .flat_map(|a| a.usuarios.iter().map(|u| u.id.as_str()))
-        .collect();
-    for id in antigos.difference(&atuais) {
-        chaveiro.apagar(&conta_senha(&p.id, id))?;
-    }
-    tracing::info!(
-        projeto = p.id,
-        usuarios = atuais.len(),
-        senhas_novas = senhas.len(),
-        "ambiente de teste salvo"
-    );
-    situacao_de(&p, chaveiro)
+        for (id, senha) in &senhas {
+            chaveiro.gravar(&conta_senha(&p.id, id), senha)?;
+        }
+        p.ambiente_teste = Some(novo);
+        Cadastro::em(dados.projetos())
+            .salvar(&p)
+            .map_err(|e| e.to_string())?;
+        let atuais: HashSet<&str> = p
+            .ambiente_teste
+            .iter()
+            .flat_map(|a| a.usuarios.iter().map(|u| u.id.as_str()))
+            .collect();
+        for id in antigos.difference(&atuais) {
+            chaveiro.apagar(&conta_senha(&p.id, id))?;
+        }
+        tracing::info!(
+            projeto = p.id,
+            usuarios = atuais.len(),
+            senhas_novas = senhas.len(),
+            "ambiente de teste salvo"
+        );
+        situacao_de(&p, chaveiro)
+    })
 }
 
 /// Apaga do chaveiro as senhas de todos os usuários de teste do projeto.
@@ -200,15 +202,17 @@ pub fn remover(
     chaveiro: &dyn Chaveiro,
     projeto: &str,
 ) -> Result<SituacaoAmbienteTeste, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    let anterior = p.clone();
-    p.ambiente_teste = None;
-    Cadastro::em(dados.projetos())
-        .salvar(&p)
-        .map_err(|e| e.to_string())?;
-    apagar_senhas(&anterior, chaveiro)?;
-    tracing::info!(projeto = p.id, "ambiente de teste removido");
-    Ok(SituacaoAmbienteTeste::default())
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        let anterior = p.clone();
+        p.ambiente_teste = None;
+        Cadastro::em(dados.projetos())
+            .salvar(&p)
+            .map_err(|e| e.to_string())?;
+        apagar_senhas(&anterior, chaveiro)?;
+        tracing::info!(projeto = p.id, "ambiente de teste removido");
+        Ok(SituacaoAmbienteTeste::default())
+    })
 }
 
 // ---------------------------------------------------------------------------

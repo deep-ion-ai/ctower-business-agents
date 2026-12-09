@@ -38,17 +38,19 @@ pub fn pasta_clones(dados: &DiretorioDados) -> Result<Option<PathBuf>, String> {
 
 /// Grava a pasta base dos clones (caminho completo).
 pub fn definir_pasta_clones(dados: &DiretorioDados, pasta: &str) -> Result<PathBuf, String> {
-    let p = PathBuf::from(pasta.trim());
-    if !p.is_absolute() {
-        return Err(format!(
-            "informe o caminho completo da pasta dos clones: {}",
-            p.display()
-        ));
-    }
-    let mut prefs = Preferencias::ler(dados)?;
-    prefs.pasta_clones = Some(p.clone());
-    prefs.gravar(dados)?;
-    Ok(p)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
+        let p = PathBuf::from(pasta.trim());
+        if !p.is_absolute() {
+            return Err(format!(
+                "informe o caminho completo da pasta dos clones: {}",
+                p.display()
+            ));
+        }
+        let mut prefs = Preferencias::ler(dados)?;
+        prefs.pasta_clones = Some(p.clone());
+        prefs.gravar(dados)?;
+        Ok(p)
+    })
 }
 
 /// Onde vale um token: o host inteiro (`caminho` vazio) ou só um repositório.

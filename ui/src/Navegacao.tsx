@@ -7,6 +7,7 @@ import { EstadoVazio, Secao as SecaoTela } from "./componentes";
 import { apiConhecimentoTauri, type ApiConhecimento, type Inicio } from "./conhecimento";
 import { DialogoConfirmacao } from "./DialogoConfirmacao";
 import { MenuLateral } from "./MenuLateral";
+import { useMudancasDoApp } from "./mudancasDoApp";
 import type { Abertura, EstadoConversa } from "./PainelAnalise";
 import { PainelDemanda } from "./PainelDemanda";
 import {
@@ -196,6 +197,9 @@ const nomeDoArquivo = (caminho: string) =>
 /** De quanto em quanto tempo o menu e o seletor releem as contagens. */
 const INTERVALO_CONTAGENS = 5000;
 
+/** Avisos do diário do app que releem a lista de projetos (#493): a base também a muda. */
+const MUDANCAS_PROJETOS = ["projetos", "configuracao"] as const;
+
 const ESTREITA = "(max-width: 900px)";
 const telaEstreita = () => typeof matchMedia === "function" && matchMedia(ESTREITA).matches;
 
@@ -252,6 +256,8 @@ export function Navegacao({
   const [falha, setFalha] = useState<string | null>(null);
   // Muda a cada navegação e quando as configurações mexem nos projetos ou na base.
   const [recarga, setRecarga] = useState(0);
+  /** Muda quando o diário do app avisa de projetos ou base mudados por fora (#493). */
+  const [recargaProjetos, setRecargaProjetos] = useState(0);
   const [ladoAberto, setLadoAberto] = useState(() => !telaEstreita());
   /** Resumo do projeto escolhido (#318): alimenta as Atividades e o selo do menu. */
   const [resumo, setResumo] = useState<{ projeto: string; resumo: ResumoProjeto } | null>(null);
@@ -362,7 +368,7 @@ export function Navegacao({
     return () => {
       ativo = false;
     };
-  }, [api, recarga]);
+  }, [api, recarga, recargaProjetos]);
 
   // As contagens acompanham o que acontece fora das telas (análise criada, agente que
   // passou a esperar o analista, base editada): relê o início quando a base muda e,
@@ -392,6 +398,14 @@ export function Navegacao({
   // aprovada) relê o resumo, e o selo de Atividades muda na hora. A base editada fora
   // do app e o relógio das contagens também releem.
   const vigiaAnalises = apiAnalise ?? apiAnaliseTauri;
+
+  // Projetos cadastrados, alterados ou descadastrados pelo `cba admin` no terminal
+  // (#493): o seletor de projeto e o menu releem a lista.
+  useMudancasDoApp(
+    MUDANCAS_PROJETOS,
+    () => setRecargaProjetos((r) => r + 1),
+    vigiaAnalises.vigiar,
+  );
   useEffect(() => {
     if (!projeto) return;
     let ativo = true;
@@ -749,6 +763,7 @@ export function Navegacao({
                 <TelaConfiguracoes
                   key={chaveSecao}
                   api={apiConfiguracoes}
+                  vigiar={vigiaAnalises.vigiar}
                   aoMudarProjetos={() => setRecarga((r) => r + 1)}
                   aoPendencia={aoPendencia}
                   listarProjetos={false}
@@ -760,6 +775,7 @@ export function Navegacao({
                 <TelaConfiguracoes
                   key={chaveSecao}
                   api={apiConfiguracoes}
+                  vigiar={vigiaAnalises.vigiar}
                   aoMudarProjetos={() => setRecarga((r) => r + 1)}
                   aoPendencia={aoPendencia}
                   projetoFixo={projeto}

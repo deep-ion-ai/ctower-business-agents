@@ -105,7 +105,7 @@ npm test              # Vitest
 npm run tauri build   # instalador do sistema atual (sem assinatura)
 ```
 
-O executável `cba` tem os modos: sem argumentos abre o app; `cba mcp` sobe o servidor MCP em stdio; `cba hook <evento>` lê o JSON do hook na entrada padrão e responde; `cba --version` mostra a versão. Ex.: `cargo run -p cba-app -- --version`.
+O executável `cba` tem os modos: sem argumentos abre o app; `cba mcp` sobe o servidor MCP em stdio; `cba hook <evento>` lê o JSON do hook na entrada padrão e responde; `cba admin <grupo> <ação>` administra o app pela linha de comando ([guia](docs/cli.md)); `cba --version` mostra a versão. Ex.: `cargo run -p cba-app -- --version`.
 
 Os dados do app (índice, configuração, logs) ficam no diretório de dados do usuário, numa pasta `ai.deep-ion.ctower-business-agents` (`%LOCALAPPDATA%` no Windows, `~/Library/Application Support` no macOS, `~/.local/share` no Linux), separada da base de conhecimento. A variável `CBA_DATA_DIR` troca o lugar; `CBA_LOG` muda o nível do log (padrão `info`).
 

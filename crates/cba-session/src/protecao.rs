@@ -40,6 +40,43 @@ pub const MOTIVO: &str = "A proteção contra edição está ligada para este pr
 comandos de shell estão desligados nesta pasta. Use as ferramentas do cba e a leitura de \
 arquivos, e registre o que mudaria como sugestão de alteração.";
 
+/// Motivo que o agente recebe quando o hook nega um comando `cba admin` (#493).
+pub const MOTIVO_ADMIN: &str = "O `cba admin` administra o app ctower (conexões, projetos, \
+base, acessos) e não pode ser usado nas sessões de análise. Peça ao analista que faça a \
+alteração pelo app ou num terminal fora das pastas do projeto.";
+
+/// Se o comando de shell (`Bash` ou `PowerShell`) executa `cba admin`: o
+/// executável `cba` (ou `cba.exe`, pelo nome ou por qualquer caminho) seguido do
+/// argumento `admin`. As aspas não separam palavras (`"c""ba"` é `cba`), e um
+/// caminho com espaços entre aspas termina no executável. Os outros modos
+/// (`cba mcp`, `cba hook`, `cba --version`) não contam.
+///
+/// É uma barreira contra o uso por engano, não contra quem quer contornar (um
+/// alias ou uma variável de ambiente escapam): o `cba admin` não é instalado nas
+/// sessões de análise e não aparece nas instruções do agente.
+pub fn executa_cba_admin(comando: &str) -> bool {
+    let separador = |c: char| {
+        c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')' | '<' | '>' | '`' | '{' | '}')
+    };
+    let palavras: Vec<String> = comando
+        .split(separador)
+        .map(|p| {
+            p.chars()
+                .filter(|c| !matches!(c, '"' | '\''))
+                .collect::<String>()
+        })
+        .filter(|p| !p.is_empty())
+        .collect();
+    palavras.windows(2).any(|par| {
+        let nome = par[0]
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .to_lowercase();
+        (nome == "cba" || nome == "cba.exe") && par[1].eq_ignore_ascii_case("admin")
+    })
+}
+
 /// Regra que o app acrescentou e o arquivo em que ela está.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "FormatoRegra")]
@@ -322,4 +359,44 @@ pub fn desligar(
     }
     tracing::info!(projeto, "proteção contra edição desligada");
     Ok(tiradas)
+}
+
+#[cfg(test)]
+mod tests_admin {
+    use super::executa_cba_admin;
+
+    #[test]
+    fn reconhece_cba_admin_pelo_nome_e_pelo_caminho() {
+        for c in [
+            "cba admin app situacao",
+            "cba admin --help",
+            "cd /tmp && cba admin conexoes listar --json",
+            "cba.exe admin esquema --json",
+            "CBA.EXE Admin app situacao",
+            "/Users/ana/Applications/Ctower Business Agents.app/Contents/MacOS/cba admin app situacao",
+            r#""C:\Users\ana\AppData\Local\Ctower Business Agents\cba.exe" admin app situacao"#,
+            r#"& 'C:\Ctower\cba.exe' admin esquema"#,
+            "./cba admin app situacao",
+            r#"echo x | "c""ba" admin app situacao"#,
+            "x=$(cba admin app situacao --json)",
+        ] {
+            assert!(executa_cba_admin(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn outros_modos_e_comandos_seguem() {
+        for c in [
+            "cba mcp",
+            "cba hook PreToolUse",
+            "cba --version",
+            "ls admin",
+            "cbadmin admin",
+            "git log -- src/admin",
+            "cargo run -p cba-app -- --help",
+            "abcba admin",
+        ] {
+            assert!(!executa_cba_admin(c), "{c}");
+        }
+    }
 }

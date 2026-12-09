@@ -622,13 +622,15 @@ pub fn salvar_mascarar_demanda(
     projeto: &str,
     ligado: bool,
 ) -> Result<bool, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    p.mascarar_demanda = ligado;
-    Cadastro::em(dados.projetos())
-        .salvar(&p)
-        .map_err(|e| e.to_string())?;
-    tracing::info!(projeto = %p.id, ligado, "máscara dos dados pessoais da demanda");
-    Ok(p.mascarar_demanda)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        p.mascarar_demanda = ligado;
+        Cadastro::em(dados.projetos())
+            .salvar(&p)
+            .map_err(|e| e.to_string())?;
+        tracing::info!(projeto = %p.id, ligado, "máscara dos dados pessoais da demanda");
+        Ok(p.mascarar_demanda)
+    })
 }
 
 /// Liga ou desliga a atualização do código ao iniciar uma sessão do agente numa
@@ -638,13 +640,15 @@ pub fn salvar_atualizar_codigo(
     projeto: &str,
     ligado: bool,
 ) -> Result<bool, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    p.atualizar_codigo = ligado;
-    Cadastro::em(dados.projetos())
-        .salvar(&p)
-        .map_err(|e| e.to_string())?;
-    tracing::info!(projeto = %p.id, ligado, "atualização do código ao iniciar a sessão");
-    Ok(p.atualizar_codigo)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        p.atualizar_codigo = ligado;
+        Cadastro::em(dados.projetos())
+            .salvar(&p)
+            .map_err(|e| e.to_string())?;
+        tracing::info!(projeto = %p.id, ligado, "atualização do código ao iniciar a sessão");
+        Ok(p.atualizar_codigo)
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -720,32 +724,34 @@ pub fn salvar_entregaveis(
     projeto: &str,
     config: cba_index::Entregaveis,
 ) -> Result<cba_index::Entregaveis, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    let config = entregaveis::normalizar(config);
-    entregaveis::validar(&config).map_err(|e| e.to_string())?;
-    let existentes = templates_da_base(dados)?;
-    for t in &config.tipos {
-        if let Some(arquivo) = &t.template
-            && !existentes.contains(arquivo)
-        {
-            return Err(format!(
-                "o template {}/{arquivo} não existe na base",
-                layout::TEMPLATES
-            ));
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        let config = entregaveis::normalizar(config);
+        entregaveis::validar(&config).map_err(|e| e.to_string())?;
+        let existentes = templates_da_base(dados)?;
+        for t in &config.tipos {
+            if let Some(arquivo) = &t.template
+                && !existentes.contains(arquivo)
+            {
+                return Err(format!(
+                    "o template {}/{arquivo} não existe na base",
+                    layout::TEMPLATES
+                ));
+            }
         }
-    }
-    p.entregaveis = Some(config);
-    Cadastro::em(dados.projetos())
-        .salvar(&p)
-        .map_err(|e| e.to_string())?;
-    let gravada = p.entregaveis.expect("acabou de ser gravada");
-    tracing::info!(
-        projeto = %p.id,
-        metodologia = ?gravada.metodologia,
-        tipos = gravada.tipos.len(),
-        "entregáveis do projeto"
-    );
-    Ok(gravada)
+        p.entregaveis = Some(config);
+        Cadastro::em(dados.projetos())
+            .salvar(&p)
+            .map_err(|e| e.to_string())?;
+        let gravada = p.entregaveis.expect("acabou de ser gravada");
+        tracing::info!(
+            projeto = %p.id,
+            metodologia = ?gravada.metodologia,
+            tipos = gravada.tipos.len(),
+            "entregáveis do projeto"
+        );
+        Ok(gravada)
+    })
 }
 
 fn ajustado(dados: &DiretorioDados, ajuste: &AjusteLeitura) -> Result<cba_index::Projeto, String> {
@@ -791,16 +797,18 @@ pub fn salvar_leitura(
     dados: &DiretorioDados,
     ajuste: &AjusteLeitura,
 ) -> Result<ProjetoCadastrado, String> {
-    let projeto = ajustado(dados, ajuste)?;
-    let inventario = Cadastro::em(dados.projetos())
-        .ajustar(&projeto)
-        .map_err(|e| e.to_string())?;
-    tracing::info!(projeto = %projeto.id, pastas = projeto.pastas.len(), "leitura do projeto ajustada");
-    Ok(ProjetoCadastrado {
-        pastas: pastas_vista(&inventario),
-        inventario: resumo_inventario(&inventario),
-        id: projeto.id,
-        nome: projeto.nome,
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let projeto = ajustado(dados, ajuste)?;
+        let inventario = Cadastro::em(dados.projetos())
+            .ajustar(&projeto)
+            .map_err(|e| e.to_string())?;
+        tracing::info!(projeto = %projeto.id, pastas = projeto.pastas.len(), "leitura do projeto ajustada");
+        Ok(ProjetoCadastrado {
+            pastas: pastas_vista(&inventario),
+            inventario: resumo_inventario(&inventario),
+            id: projeto.id,
+            nome: projeto.nome,
+        })
     })
 }
 
@@ -974,27 +982,29 @@ pub fn descadastrar(
     preparador: &Preparador,
     projeto: &str,
 ) -> Result<Descadastro, String> {
-    let cadastrado = cadastrado(dados, projeto)?;
-    let ambiente = desfazer_do_cadastrado(dados, preparador, &cadastrado)?;
-    Cadastro::em(dados.projetos())
-        .remover(&cadastrado.id)
-        .map_err(|e| e.to_string())?;
-    // As senhas dos usuários de teste não sobrevivem ao projeto. Falhar aqui não
-    // desfaz o descadastro: só fica registrado.
-    if let Err(e) = crate::ambiente_teste::apagar_senhas(
-        &cadastrado,
-        cba_repos::demanda::Ferramentas::default().chaveiro.as_ref(),
-    ) {
-        tracing::warn!(projeto, erro = %e, "senhas do ambiente de teste não apagadas");
-    }
-    let documentos = Config::ler(dados)
-        .ok()
-        .and_then(|c| c.base.map(|b| b.join(&cadastrado.id)))
-        .filter(|p| p.is_dir());
-    tracing::info!(projeto, "projeto descadastrado");
-    Ok(Descadastro {
-        ambiente,
-        documentos,
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let cadastrado = cadastrado(dados, projeto)?;
+        let ambiente = desfazer_do_cadastrado(dados, preparador, &cadastrado)?;
+        Cadastro::em(dados.projetos())
+            .remover(&cadastrado.id)
+            .map_err(|e| e.to_string())?;
+        // As senhas dos usuários de teste não sobrevivem ao projeto. Falhar aqui não
+        // desfaz o descadastro: só fica registrado.
+        if let Err(e) = crate::ambiente_teste::apagar_senhas(
+            &cadastrado,
+            cba_repos::demanda::Ferramentas::default().chaveiro.as_ref(),
+        ) {
+            tracing::warn!(projeto, erro = %e, "senhas do ambiente de teste não apagadas");
+        }
+        let documentos = Config::ler(dados)
+            .ok()
+            .and_then(|c| c.base.map(|b| b.join(&cadastrado.id)))
+            .filter(|p| p.is_dir());
+        tracing::info!(projeto, "projeto descadastrado");
+        Ok(Descadastro {
+            ambiente,
+            documentos,
+        })
     })
 }
 

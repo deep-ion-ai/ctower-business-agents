@@ -1,5 +1,5 @@
 //! Modos de linha de comando: `mcp`, `hook <evento>`, `fundo <tarefa> <sessao>`,
-//! `--version` e `--help`.
+//! `admin …` ([`crate::admin`]), `--version` e `--help`.
 //!
 //! Nada aqui toca o Tauri. Erros de uso saem com código 1, nunca 2: para o Claude Code,
 //! o código 2 de um hook bloqueia a ação (ex.: a ferramenta no `PreToolUse`).
@@ -13,6 +13,9 @@ const USO: &str = "\
 Uso:
   cba                 abre o app
   cba mcp             servidor MCP em stdio (iniciado pelo cliente de IA)
+  cba admin <grupo> <ação> [opções]
+                      administração do app (conexões, projetos, base);
+                      cba admin --help e cba admin esquema --json
   cba hook <evento>   receptor de hooks: JSON do evento na entrada padrão
   cba fundo <tarefa> <sessao>
                       retrato (retratar) ou conferência (conferir) da pasta do
@@ -28,6 +31,8 @@ pub enum Modo {
     Hook(String),
     /// Tarefa do aviso de alteração, fora do caminho do hook.
     Fundo(cba_session::alteracoes::Tarefa, String),
+    /// `cba admin …`: os argumentos depois de `admin`.
+    Admin(Vec<String>),
     Versao,
     Ajuda,
     Uso(String),
@@ -40,6 +45,7 @@ impl Modo {
             // Versões antigas do macOS passam o número do processo ao abrir pelo Finder.
             [a, ..] if a.starts_with("-psn_") => Modo::Janela,
             [a] if a == "mcp" => Modo::Mcp,
+            [a, resto @ ..] if a == "admin" => Modo::Admin(resto.to_vec()),
             [a, evento] if a == "hook" && !evento.is_empty() => Modo::Hook(evento.clone()),
             [a, ..] if a == "hook" => Modo::Uso("uso: cba hook <evento>".into()),
             [a, tarefa, sessao] if a == "fundo" => {
@@ -79,6 +85,7 @@ pub fn rodar(modo: Modo) -> i32 {
         Modo::Mcp => mcp(),
         Modo::Hook(evento) => hook(&evento),
         Modo::Fundo(tarefa, sessao) => fundo(tarefa, &sessao),
+        Modo::Admin(args) => crate::admin::rodar(&args),
     }
 }
 
@@ -209,5 +216,10 @@ mod tests {
         assert!(matches!(modo(&["fundo", "outra", "abc"]), Modo::Uso(_)));
         assert!(matches!(modo(&["fundo", "conferir", "../x"]), Modo::Uso(_)));
         assert!(matches!(modo(&["fundo", "conferir"]), Modo::Uso(_)));
+        assert_eq!(modo(&["admin"]), Modo::Admin(vec![]));
+        assert_eq!(
+            modo(&["admin", "app", "situacao", "--json"]),
+            Modo::Admin(vec!["app".into(), "situacao".into(), "--json".into()])
+        );
     }
 }

@@ -14,6 +14,8 @@ Sem perguntas: $env:CBA_YES=1; irm https://github.com/deep-ion-ai/ctower-busines
 O que faz, sempre mostrando o plano antes de executar:
   - baixa o instalador do app da release, confere o SHA-256 publicado na mesma release
     e instala por usuario em %LOCALAPPDATA%\Ctower Business Agents, com atalho no menu Iniciar;
+  - poe essa pasta no PATH do usuario, para o comando `cba` funcionar em terminais novos
+    (o instalador do app ja faz isso; o script confere e completa);
   - instala o git (winget, por usuario) e o WebView2 (Windows 10, instalador oficial da
     Microsoft, por usuario) se faltarem;
   - mostra como instalar o Claude Code e o Claude Desktop (fluxos oficiais da Anthropic).
@@ -109,6 +111,50 @@ function Install-Cba {
 
     function Sync-Path {
         $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
+    }
+
+    # PATH do usuario (HKCU\Environment), lido sem expandir as variaveis (%USERPROFILE%...) e
+    # gravado como REG_EXPAND_SZ, como o Windows guarda. O [Environment]::SetEnvironmentVariable
+    # expandiria tudo e gravaria REG_SZ.
+    function Get-UserPath {
+        $chave = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+        if (-not $chave) { return '' }
+        try { return "$($chave.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))" }
+        finally { $chave.Close() }
+    }
+    function Test-UserPath {
+        $pasta = $InstallDir.TrimEnd('\')
+        foreach ($entrada in (Get-UserPath) -split ';') {
+            if ([Environment]::ExpandEnvironmentVariables($entrada).Trim().TrimEnd('\') -ieq $pasta) { return $true }
+        }
+        return $false
+    }
+
+    # Avisa os programas abertos (Explorer, menu Iniciar) para os terminais novos verem o PATH.
+    function Send-EnvironmentChange {
+        try {
+            if (-not ('Cba.Nativo' -as [type])) {
+                Add-Type -Namespace Cba -Name Nativo -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'
+            }
+            $resultado = [UIntPtr]::Zero
+            # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG, 5 s.
+            [Cba.Nativo]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$resultado) | Out-Null
+        } catch { Add-LogLine "aviso de mudanca no PATH nao enviado: $($_.Exception.Message)" }
+    }
+
+    # O instalador do app ja poe a pasta no PATH (ui/src-tauri/windows/hooks.nsh); isto cobre as
+    # versoes antigas e o PATH longo demais para o NSIS. Idempotente.
+    function Add-UserPath {
+        if (-not (Test-UserPath)) {
+            $atual = Get-UserPath
+            $separador = if (-not $atual -or $atual.EndsWith(';')) { '' } else { ';' }
+            $chave = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+            try { $chave.SetValue('Path', "$atual$separador$InstallDir", [Microsoft.Win32.RegistryValueKind]::ExpandString) }
+            finally { $chave.Close() }
+            Send-EnvironmentChange
+            Write-Info "PATH do usuario: adicionado $InstallDir"
+        }
+        Write-Info "Comando cba: abra um terminal novo e rode 'cba --version'."
     }
 
     # A pagina /releases/latest redireciona para /releases/tag/vX.Y.Z.
@@ -321,6 +367,8 @@ function Install-Cba {
             $tinha = if ($atual) { " (instalada: $atual)" } else { '' }
             Write-Info "  - app: instalar a versao $alvo$tinha em $InstallDir, conferindo o SHA-256"
         }
+        if (Test-UserPath) { Write-Info "  - comando cba: $InstallDir ja esta no PATH do usuario" }
+        else { Write-Info "  - comando cba: por $InstallDir no PATH do usuario (vale em terminais novos)" }
         if ($needGit) { Write-Info '  - git: instalar com winget, por usuario' } else { Write-Info '  - git: ja instalado' }
         if ($needWebView) { Write-Info '  - WebView2: instalar pelo instalador oficial da Microsoft, por usuario' } else { Write-Info '  - WebView2: ja instalado' }
         if (Test-ClaudeCode) { Write-Info '  - Claude Code: ja instalado' } else { Write-Info '  - Claude Code: mostrar o comando oficial de instalacao (nao executa)' }
@@ -339,7 +387,7 @@ function Install-Cba {
         if ($needBuildTools) { Install-VsBuildTool }
         if ($needApp -and $FromSource) { Build-FromSource }
         elseif ($needApp) { Install-App (Get-App) }
-        if (Test-Path $Exe) { Confirm-Shortcut }
+        if (Test-Path $Exe) { Confirm-Shortcut; Add-UserPath }
         Write-Info ''
         Show-Claude
         if (Test-Path $Exe) { Start-Process -FilePath $Exe } else { Write-Info "Nao achei $Exe para abrir." }

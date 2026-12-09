@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use crate::{
     acessos, alteracoes, ambiente_teste, analise, base, clones, cobertura, codigo_da_sessao,
-    conducao, conexoes, configuracoes, consultas, conversa, demandas, docs_externos,
-    documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio, issues_projeto,
-    links_projeto, manual, migracao_conexoes, migracao_entregaveis, mudancas,
+    comando_terminal, conducao, conexoes, configuracoes, consultas, conversa, demandas,
+    docs_externos, documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio,
+    issues_projeto, links_projeto, manual, migracao_conexoes, migracao_entregaveis, mudancas,
     painel_funcionalidade, pauta, primeiro_uso, projeto, prompts, prototipo, publicacao,
     rastreabilidade, registros, repositorios, resumo, reunioes, revisao, terminal, tokens, vigia,
     vincular_issues, workflows,
@@ -71,6 +71,8 @@ pub fn rodar() {
             conexoes::guardar_credencial_conexao_app,
             conexoes::testar_conexao_app,
             conexoes::erro_migracao_conexoes_app,
+            comando_terminal::situacao_comando_terminal_app,
+            comando_terminal::instalar_comando_terminal_app,
             primeiro_uso::situacao_app,
             primeiro_uso::escolher_cliente_app,
             primeiro_uso::avaliar_base_app,

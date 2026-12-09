@@ -96,9 +96,11 @@ fn host_valido(host: &str) -> Result<String, String> {
 }
 
 fn alterar(dados: &DiretorioDados, f: impl FnOnce(&mut AcessosSalvos)) -> Result<(), String> {
-    let mut prefs = Preferencias::ler(dados)?;
-    f(&mut prefs.acessos);
-    prefs.gravar(dados)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
+        let mut prefs = Preferencias::ler(dados)?;
+        f(&mut prefs.acessos);
+        prefs.gravar(dados)
+    })
 }
 
 /// Hosts acrescentados à mão.

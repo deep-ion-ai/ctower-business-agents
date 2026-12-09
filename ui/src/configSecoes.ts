@@ -9,6 +9,7 @@ export type SecaoConfig =
   | "assistente"
   | "conexoes"
   | "acessos"
+  | "terminal"
   | "pasta"
   | "modelos"
   | "workflows"
@@ -22,6 +23,7 @@ export const GRUPOS_DO_MENU: { titulo: string; secoes: { id: SecaoConfig; rotulo
       { id: "assistente", rotulo: "Assistente de IA" },
       { id: "conexoes", rotulo: "Conexões" },
       { id: "acessos", rotulo: "Acessos" },
+      { id: "terminal", rotulo: "Comando no terminal" },
     ],
   },
   {
@@ -55,6 +57,7 @@ const SECOES_SIMPLES: readonly SecaoConfig[] = [
   "assistente",
   "conexoes",
   "acessos",
+  "terminal",
   "pasta",
   "modelos",
   "workflows",

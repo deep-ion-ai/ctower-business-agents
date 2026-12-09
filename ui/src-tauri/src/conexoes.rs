@@ -225,71 +225,75 @@ fn em_lista(usos: &[UsoConexao]) -> String {
 /// endereço de uma conexão em uso não mudam: os projetos guardam o endereço
 /// dela.
 pub fn salvar(dados: &DiretorioDados, mut nova: Conexao) -> Result<Conexao, String> {
-    let mut lista = conexoes(dados)?;
-    let d = todos().de(&nova)?;
-    nova.nome = nova.nome.trim().to_string();
-    nova.endereco = d.normalizar_endereco(&nova.endereco)?;
-    nova.opcoes.retain(|_, v| !v.trim().is_empty());
-    if nova.id.trim().is_empty() {
-        nova.id = id_novo(&nova.nome, &lista);
-    }
-    if let FonteCredencial::Chaveiro { conta } = &mut nova.credencial
-        && conta.trim().is_empty()
-    {
-        *conta = conta_da_conexao(&nova.id);
-    }
-    match lista.iter_mut().find(|c| c.id == nova.id) {
-        Some(atual) => {
-            if atual.tipo != nova.tipo || atual.endereco != nova.endereco {
-                let usos = usos(dados)?.remove(&nova.id).unwrap_or_default();
-                if !usos.is_empty() {
-                    return Err(format!(
-                        "a conexão \"{}\" é usada por {}: o tipo e o endereço dela não mudam \
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Conexoes, || {
+        let mut lista = conexoes(dados)?;
+        let d = todos().de(&nova)?;
+        nova.nome = nova.nome.trim().to_string();
+        nova.endereco = d.normalizar_endereco(&nova.endereco)?;
+        nova.opcoes.retain(|_, v| !v.trim().is_empty());
+        if nova.id.trim().is_empty() {
+            nova.id = id_novo(&nova.nome, &lista);
+        }
+        if let FonteCredencial::Chaveiro { conta } = &mut nova.credencial
+            && conta.trim().is_empty()
+        {
+            *conta = conta_da_conexao(&nova.id);
+        }
+        match lista.iter_mut().find(|c| c.id == nova.id) {
+            Some(atual) => {
+                if atual.tipo != nova.tipo || atual.endereco != nova.endereco {
+                    let usos = usos(dados)?.remove(&nova.id).unwrap_or_default();
+                    if !usos.is_empty() {
+                        return Err(format!(
+                            "a conexão \"{}\" é usada por {}: o tipo e o endereço dela não mudam \
                          enquanto ela estiver em uso (cadastre uma conexão nova e troque nos \
                          projetos)",
-                        atual.nome,
-                        em_lista(&usos)
-                    ));
+                            atual.nome,
+                            em_lista(&usos)
+                        ));
+                    }
                 }
+                *atual = nova.clone();
             }
-            *atual = nova.clone();
+            None => lista.push(nova.clone()),
         }
-        None => lista.push(nova.clone()),
-    }
-    gravar(dados, &lista)?;
-    Ok(nova)
+        gravar(dados, &lista)?;
+        Ok(nova)
+    })
 }
 
 /// Remove a conexão. Recusa quando algum projeto a usa e diz quais.
 pub fn remover(dados: &DiretorioDados, id: &str, chaveiro: &dyn Chaveiro) -> Result<(), String> {
-    let mut lista = conexoes(dados)?;
-    let Some(i) = lista.iter().position(|c| c.id == id) else {
-        return Err(format!("a conexão \"{id}\" não está cadastrada"));
-    };
-    let usos = usos(dados)?.remove(id).unwrap_or_default();
-    if !usos.is_empty() {
-        return Err(format!(
-            "a conexão \"{}\" não pode ser removida: ela é usada por {}. Troque a conexão nesses \
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Conexoes, || {
+        let mut lista = conexoes(dados)?;
+        let Some(i) = lista.iter().position(|c| c.id == id) else {
+            return Err(format!("a conexão \"{id}\" não está cadastrada"));
+        };
+        let usos = usos(dados)?.remove(id).unwrap_or_default();
+        if !usos.is_empty() {
+            return Err(format!(
+                "a conexão \"{}\" não pode ser removida: ela é usada por {}. Troque a conexão nesses \
              projetos antes",
-            lista[i].nome,
-            em_lista(&usos)
-        ));
-    }
-    let removida = lista.remove(i);
-    gravar(dados, &lista)?;
-    // O token guardado pelo app para esta conexão sai junto; contas antigas
-    // (`host:`) podem ser usadas por cadastros ainda não migrados e ficam.
-    if let FonteCredencial::Chaveiro { conta } = &removida.credencial
-        && *conta == conta_da_conexao(id)
-        && let Err(e) = chaveiro.apagar(conta)
-    {
-        tracing::warn!(erro = %e, "token da conexão removida não apagado do chaveiro");
-    }
-    let mut testes = ler_testes(dados);
-    if testes.remove(id).is_some() {
-        gravar_testes(dados, &testes);
-    }
-    Ok(())
+                lista[i].nome,
+                em_lista(&usos)
+            ));
+        }
+        let removida = lista.remove(i);
+        gravar(dados, &lista)?;
+        // O token guardado pelo app para esta conexão sai junto; contas antigas
+        // (`host:`) podem ser usadas por cadastros ainda não migrados e ficam.
+        if let FonteCredencial::Chaveiro { conta } = &removida.credencial
+            && *conta == conta_da_conexao(id)
+            && let Err(e) = chaveiro.apagar(conta)
+        {
+            tracing::warn!(erro = %e, "token da conexão removida não apagado do chaveiro");
+        }
+        let mut testes = ler_testes(dados);
+        if testes.remove(id).is_some() {
+            gravar_testes(dados, &testes);
+        }
+        Ok(())
+    })
 }
 
 /// Guarda no chaveiro a credencial de uma conexão com a fonte `Chaveiro`. O

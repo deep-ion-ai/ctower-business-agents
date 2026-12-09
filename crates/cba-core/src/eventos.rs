@@ -84,6 +84,15 @@ pub enum Mudanca {
     /// Banco ligado ou desligado, ou consulta ao banco pedida, decidida pelo
     /// analista ou executada (#440).
     Consulta,
+    /// Conexão cadastrada, alterada ou removida (diário do app,
+    /// [`crate::configuracao`], #493). O campo `analise` vem vazio e a `versao`
+    /// é 0: a tela relê as conexões.
+    Conexoes,
+    /// Projeto cadastrado, alterado ou descadastrado (diário do app, #493).
+    Projetos,
+    /// Configuração do app ou preferência alterada (base, cliente, pastas;
+    /// diário do app, #493).
+    Configuracao,
 }
 
 /// Valor do campo `analise` dos eventos do mapa de funcionalidades.
