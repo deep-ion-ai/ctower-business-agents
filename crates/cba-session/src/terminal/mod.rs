@@ -30,7 +30,8 @@ pub mod sessoes;
 pub mod transcricao;
 
 pub use claude::{
-    ErroAbertura, Lancamento, PedidoClaude, RelatorioErro, Retomada, lancamento, pendencias,
+    ErroAbertura, Lancamento, PedidoClaude, RelatorioErro, Retomada, lancamento,
+    lancamento_na_pasta, pendencias, prompt_para_lote,
 };
 pub use desktop::{ResultadoDesktop, executar_no_pty, lancamento_desktop, montar_desktop};
 pub use pty::{Comando, DecodificadorUtf8, ErroTerminal, Evento, Fim, Tamanho, Terminal};

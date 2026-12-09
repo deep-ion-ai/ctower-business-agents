@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mensagemDe } from "./analise";
+import { BotaoAssistente } from "./AssistenteConfiguracao";
 import { Alerta } from "./componentes";
 import { ConfigAparencia } from "./ConfigAparencia";
 import { ConfigAssistente } from "./ConfigAssistente";
@@ -190,6 +191,7 @@ function TelaConfiguracoesSemConexoes({
           // Mesmo sem as configurações lidas, o primeiro uso continua à mão.
           <div className="cab-secao">
             <h2>Configurações</h2>
+            <BotaoAssistente motivo={{ motivo: "geral" }} compacto />
             <button type="button" className="btn" onClick={aoRefazerPrimeiroUso}>
               Refazer o primeiro uso
             </button>
@@ -233,6 +235,7 @@ function TelaConfiguracoesSemConexoes({
         ) : (
           <div className="cab-secao">
             <h2>Configurações</h2>
+            <BotaoAssistente motivo={{ motivo: "geral" }} />
             {aoRefazerPrimeiroUso && (
               <button type="button" className="btn" onClick={aoRefazerPrimeiroUso}>
                 Refazer o primeiro uso

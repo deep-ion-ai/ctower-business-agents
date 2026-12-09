@@ -6,9 +6,9 @@ use cba_session::clientes::{self, EstadoClientes};
 use std::sync::Arc;
 
 use crate::{
-    acessos, alteracoes, ambiente_teste, analise, base, clones, cobertura, codigo_da_sessao,
-    comando_terminal, conducao, conexoes, configuracoes, consultas, conversa, demandas,
-    docs_externos, documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio,
+    acessos, alteracoes, ambiente_teste, analise, assistente, base, clones, cobertura,
+    codigo_da_sessao, comando_terminal, conducao, conexoes, configuracoes, consultas, conversa,
+    demandas, docs_externos, documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio,
     issues_projeto, links_projeto, manual, migracao_conexoes, migracao_entregaveis, mudancas,
     painel_funcionalidade, pauta, primeiro_uso, projeto, prompts, prototipo, publicacao,
     rastreabilidade, registros, repositorios, resumo, reunioes, revisao, terminal, tokens, vigia,
@@ -81,6 +81,8 @@ pub fn rodar() {
             terminal::enviar_prompt_terminal,
             terminal::encerrar_terminal,
             terminal::ultima_sessao_terminal,
+            assistente::disponibilidade_assistente,
+            assistente::abrir_assistente_configuracao,
             conexoes::descritores_conexao_app,
             conexoes::listar_conexoes_app,
             conexoes::salvar_conexao_app,

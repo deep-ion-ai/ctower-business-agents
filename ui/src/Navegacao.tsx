@@ -39,6 +39,8 @@ import { apiMapaTauri, type ApiMapa } from "./funcionalidades";
 import { VisaoGeral } from "./VisaoGeral";
 import type { ApiTerminal, ProjetoResumo } from "./terminal";
 import type { TelaTerminal } from "./telaXterm";
+import { TITULO_ASSISTENTE, type ApiAssistente, type MotivoAssistente } from "./assistente";
+import { ProvedorAssistente, TelaAssistente } from "./AssistenteConfiguracao";
 
 /**
  * O que as telas pedem para abrir. Uma parte é seção (troca no lugar, no projeto da
@@ -78,7 +80,9 @@ export type Tela =
   /** Vincular as issues do rastreador às funcionalidades (#270), em aba própria. */
   | { tipo: "vincular"; projeto: string }
   /** Revisão final de um documento vivo (#499), em aba própria: "Revisão · F-CRE-009 · Caso de uso". */
-  | { tipo: "revisao"; projeto: string; documento: string; titulo: string };
+  | { tipo: "revisao"; projeto: string; documento: string; titulo: string }
+  /** Assistente de configuração (#498): o terminal embutido sem projeto, numa aba só. */
+  | { tipo: "assistente"; motivo: MotivoAssistente };
 
 interface Props {
   /** Tela ao abrir (ex.: a análise sugerida no fim do primeiro uso). Sem ela, a Visão geral. */
@@ -94,6 +98,8 @@ interface Props {
   apiTerminal?: ApiTerminal;
   /** Para testes. */
   criarTela?: () => TelaTerminal;
+  /** Para testes: o assistente de configuração (#498). */
+  apiAssistente?: ApiAssistente;
   abrirLink?: AbrirLink;
   /** Abre o assistente do primeiro uso. */
   aoPrimeiroUso?: () => void;
@@ -112,6 +118,7 @@ const ICONE_OBJETO: Partial<Record<Tela["tipo"], IconName>> = {
   demanda: "demand",
   issue: "demand",
   vincular: "jira",
+  assistente: "terminal",
 };
 
 /** Aba de um objeto aberto: a tela que ela mostra e o contador de remontagem. */
@@ -147,6 +154,9 @@ export function chaveDoObjeto(t: Tela): string | null {
       return `vincular:${t.projeto}`;
     case "revisao":
       return `revisao:${t.projeto}:${t.documento}`;
+    case "assistente":
+      // Um assistente só: abrir de novo leva à aba existente.
+      return "assistente";
     default:
       return null;
   }
@@ -177,6 +187,8 @@ export function secaoDaTela(t: Tela): Secao {
       return "funcionalidades";
     case "codigo":
       return "codigo";
+    case "assistente":
+      return "configuracoes";
   }
 }
 
@@ -185,11 +197,13 @@ const projetoDaTela = (t: Tela): string | undefined => ("projeto" in t ? t.proje
 
 /**
  * Aba que fica montada (escondida) quando outra coisa está à vista: a de uma análise
- * aberta e a do vínculo das issues, cujo terminal roda o agente. Desmontar
- * encerraria o processo (#212).
+ * aberta, a do vínculo das issues e a do assistente de configuração, cujo terminal
+ * roda o agente. Desmontar encerraria o processo (#212).
  */
 const ficaViva = (a: Aba) =>
-  (a.tela.tipo === "analise" && !!a.tela.aberta) || a.tela.tipo === "vincular";
+  (a.tela.tipo === "analise" && !!a.tela.aberta) ||
+  a.tela.tipo === "vincular" ||
+  a.tela.tipo === "assistente";
 
 const nomeDoArquivo = (caminho: string) =>
   (caminho.split("/").pop() ?? caminho).replace(/\.md$/, "");
@@ -226,6 +240,7 @@ export function Navegacao({
   apiMapa = apiMapaTauri,
   apiTerminal,
   criarTela,
+  apiAssistente,
   abrirLink,
   aoPrimeiroUso,
   refazerPrimeiroUso,
@@ -344,6 +359,10 @@ export function Navegacao({
   }, []);
 
   const navegar = useCallback((t: Tela) => sairDaTela(() => navegarAgora(t)), [sairDaTela, navegarAgora]);
+  const abrirAssistente = useCallback(
+    (motivo: MotivoAssistente) => navegar({ tipo: "assistente", motivo }),
+    [navegar],
+  );
 
   useEffect(() => {
     let ativo = true;
@@ -540,6 +559,7 @@ export function Navegacao({
     if (t.tipo === "issue") return t.chave;
     if (t.tipo === "vincular") return `Vincular demandas · ${nomeProjeto(t.projeto)}`;
     if (t.tipo === "revisao") return t.titulo;
+    if (t.tipo === "assistente") return TITULO_ASSISTENTE;
     return ROTULO_SECAO[secaoDaTela(t)];
   };
 
@@ -579,6 +599,7 @@ export function Navegacao({
   const revisaoAberta = aba?.tela.tipo === "revisao" ? aba.tela : null;
 
   return (
+    <ProvedorAssistente abrir={abrirAssistente} api={apiAssistente} abrirLink={abrirLink}>
     <div className="shell">
       <Titlebar
         produto={produto}
@@ -866,6 +887,16 @@ export function Navegacao({
                       aoMudarConversa={(estado) => aoMudarConversa(a.chave, estado)}
                     />
                   </div>
+                ) : a.tela.tipo === "assistente" ? (
+                  <div key={a.chave} className="editor-aba" hidden={a.chave !== ativa}>
+                    <TelaAssistente
+                      key={a.vez}
+                      motivo={a.tela.motivo}
+                      apiAssistente={apiAssistente}
+                      apiTerminal={apiTerminal}
+                      criarTela={criarTela}
+                    />
+                  </div>
                 ) : a.tela.tipo === "vincular" ? (
                   <div key={a.chave} className="editor-aba" hidden={a.chave !== ativa}>
                     <div className="page">
@@ -1039,6 +1070,7 @@ export function Navegacao({
         )}
       </footer>
     </div>
+    </ProvedorAssistente>
   );
 }
 
