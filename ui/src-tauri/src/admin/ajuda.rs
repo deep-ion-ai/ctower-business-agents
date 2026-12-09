@@ -204,7 +204,7 @@ pub fn esquema(grupos: &[Grupo]) -> Value {
             "texto": "padrão: resumo legível em pt-BR no stdout; erro no stderr",
             "json": {
                 "sucesso": {"ok": true, "dados": "o retorno da ação"},
-                "erro": {"ok": false, "erro": {"codigo": "um dos códigos de erro", "mensagem": "texto em pt-BR"}},
+                "erro": {"ok": false, "erro": {"codigo": "um dos códigos de erro", "mensagem": "texto em pt-BR", "detalhes": "opcional: dados estruturados do erro (os passos de um teste que falhou, quem usa uma conexão)"}},
             },
             "avisos": "sempre no stderr",
         },

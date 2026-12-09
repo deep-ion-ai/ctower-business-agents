@@ -41,6 +41,7 @@ No Windows, o executável é do subsistema gráfico: num terminal, o prompt pode
   {"ok": false, "erro": {"codigo": "nao_encontrado", "mensagem": "a conexão \"x\" não está cadastrada"}}
   ```
 
+- **`erro.detalhes`** (opcional): dados estruturados do erro, para agir sem ler a mensagem. Hoje: os passos de um `conexao testar` que falhou e os projetos que usam uma conexão (`usos`).
 - **Avisos** vão sempre para o stderr (`aviso: …`), nos dois modos. O stdout do `--json` tem só o objeto.
 - Os campos de `dados` usam os mesmos nomes das telas (camelCase: `diretorioDados`, `primeiroUsoConcluido`). A ordem das chaves não é garantida.
 - `--json` e `--help` valem em qualquer posição.
@@ -53,7 +54,7 @@ No Windows, o executável é do subsistema gráfico: num terminal, o prompt pode
 | 1 | erro de uso ou validação; ação destrutiva sem `--confirmar` | `uso`, `validacao`, `confirmacao_necessaria` |
 | 3 | não encontrado | `nao_encontrado` |
 | 4 | conflito (em uso, alterado por outro processo, já existe) | `conflito` |
-| 5 | falha externa (rede, chaveiro, CLI do provider, disco, configuração ilegível) | `falha_externa` |
+| 5 | falha externa (rede, chaveiro, CLI do provider, disco, configuração ilegível, teste de conexão com passo falho) | `falha_externa` |
 
 O código 2 nunca é usado: para o Claude Code, o código 2 de um hook bloqueia a ação. Na prática: com 1, corrija o comando; com 5, verifique o ambiente e tente de novo.
 
@@ -69,13 +70,11 @@ O valor de um token ou de uma senha **nunca** vai como argumento: ficaria no his
 
 ```sh
 # uma linha na entrada padrão (num terminal, sem eco)
-printf '%s\n' "$TOKEN" | cba admin conexoes guardar-credencial gitlab-interno --credencial-stdin
+printf '%s\n' "$TOKEN" | cba admin conexao credencial gitlab-interno --credencial-stdin
 
 # o nome de uma variável de ambiente
-cba admin conexoes guardar-credencial gitlab-interno --credencial-env GITLAB_TOKEN
+cba admin conexao credencial gitlab-interno --credencial-env GITLAB_TOKEN
 ```
-
-(Os comandos de conexões chegam com a #494; os exemplos mostram a forma.)
 
 O valor lido entra no mascaramento central (#436) antes de qualquer outra coisa: a saída, o log e as mensagens de erro trocam o valor por `***`. As mensagens citam só a fonte (o nome da variável), nunca o valor.
 
@@ -126,6 +125,43 @@ base=$(printf '%s' "$saida" | jq -r '.dados.base')
 | Ação | O que faz |
 |---|---|
 | `situacao` | versão, diretório de dados, base de conhecimento, cliente de IA, primeiro uso, projetos cadastrados, quantidade de conexões e o comando `cba` no terminal |
+
+### `conexao`
+
+As conexões externas (GitHub, GitLab, Jira, bancos) que as telas de Configurações › Conexões cadastram e que os projetos referenciam pelo `id`. Usam as mesmas funções das telas: validação do descritor do tipo, trava, aviso às telas abertas e a regra de "em uso".
+
+| Ação | O que faz |
+|---|---|
+| `tipos` | os tipos, com as capacidades, o formato do endereço, as fontes de credencial aceitas, os campos de `--opcao` e os passos do teste |
+| `listar` | tipo, endereço, fonte da credencial (e se há valor guardado), último teste e projetos que usam |
+| `mostrar <id>` | uma conexão |
+| `criar --tipo T --nome N [--endereco URL] [--opcao chave=valor …] [--credencial FONTE]` | cadastra; o `id` sai do nome (`GitLab interno` → `gitlab-interno`) |
+| `editar <id> [as mesmas opções]` | muda só o que for passado; `--opcao chave=` remove a opção |
+| `credencial <id>` | guarda no chaveiro o valor lido de `--credencial-stdin` ou `--credencial-env NOME` |
+| `testar <id>` | roda os passos de prontidão do tipo |
+| `remover <id> --confirmar` | apaga a conexão e o token que o app guardou para ela |
+
+`--credencial` diz **de onde** vem a credencial, nunca o valor: `chaveiro` (o app guarda, a fonte padrão dos tipos que a aceitam), `comando:<cmd>`, `cli` (o login da CLI do provider), `arquivo:<caminho>` ou `nenhuma`. `cba admin conexao tipos` mostra quais o tipo aceita. Para guardar o valor, junte `--credencial-stdin` ou `--credencial-env NOME` a `criar` ou `editar`, ou use `credencial`. Nenhum comando devolve o valor de uma credencial: `listar` e `mostrar` dizem só a fonte e, no chaveiro, se há valor guardado (`credencialGuardada`).
+
+```sh
+cba admin conexao tipos --json
+printf '%s\n' "$GITLAB_TOKEN" | cba admin conexao criar --tipo gitlab --nome "GitLab interno" \
+    --endereco https://gitlab.example.com --credencial-stdin
+cba admin conexao criar --tipo jira --nome "Jira da empresa" --endereco https://jira.example.com \
+    --opcao config_file=/home/ana/.jira.yml --credencial comando:"pass show jira"
+cba admin conexao testar gitlab-interno --json
+```
+
+Códigos desta família:
+
+| Código | Quando |
+|---|---|
+| 1 | tipo, opção, fonte de credencial ou endereço que o descritor recusa; `remover` sem `--confirmar` |
+| 3 | a conexão não está cadastrada |
+| 4 | o nome já existe; `remover` ou mudança de tipo/endereço de uma conexão que algum projeto usa (`erro.detalhes.usos` lista quais) |
+| 5 | chaveiro ou disco com falha; `testar` com algum passo falho |
+
+`testar` devolve em `dados.passos` cada passo (`id`, `rotulo`, `situacao` = `ok`, `falhou` ou `pulado`, `detalhe`, `orientacao` quando falha). Se algum falhar, sai com 5 e os mesmos dados vão em `erro.detalhes`; no modo texto, o erro traz cada passo e o "Como resolver".
 
 ## Para quem acrescenta um grupo
 
