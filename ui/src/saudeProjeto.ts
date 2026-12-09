@@ -12,6 +12,10 @@ import {
  * Saúde de um projeto nas configurações (#192): o checklist da Saúde do cadastro, as marcas
  * das abas, o selo do cabeçalho e o nº de pendências do menu saem daqui, para os
  * quatro dizerem a mesma coisa.
+ *
+ * O `cba admin projeto saude` (#495) tem a mesma regra em `src-tauri/src/saude.rs`. As
+ * duas são conferidas contra `saudeProjeto.casos.json` (aqui pelo `saudeProjeto.test.ts`,
+ * lá pelo `cargo test`): mudou o checklist, mude os dois lados e os casos.
  */
 export type AbaProjeto =
   "geral" | "codigo" | "leitura" | "teste" | "entregaveis" | "agente" | "avancado";

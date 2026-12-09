@@ -63,7 +63,7 @@ use crate::primeiro_uso::{
 // Visão geral
 
 /// Uma pasta de um projeto cadastrado.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PastaConfig {
     pub caminho: PathBuf,
@@ -73,7 +73,7 @@ pub struct PastaConfig {
 }
 
 /// Projeto cadastrado, como as configurações mostram.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjetoConfig {
     pub id: String,
@@ -106,16 +106,9 @@ pub struct Configuracoes {
     pub config_claude: Option<ConfigClaude>,
 }
 
-pub fn configuracoes(
-    dados: &DiretorioDados,
-    preparador: Option<&Preparador>,
-) -> Result<Configuracoes, String> {
-    let situacao = primeiro_uso::situacao(dados)?;
-    let projetos = Cadastro::em(dados.projetos())
-        .listar()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .map(|s| ProjetoConfig {
+impl From<cba_index::Projeto> for ProjetoConfig {
+    fn from(s: cba_index::Projeto) -> Self {
+        ProjetoConfig {
             pastas: s
                 .pastas
                 .iter()
@@ -133,7 +126,25 @@ pub fn configuracoes(
             ambiente_teste: s.ambiente_teste,
             mascarar_demanda: s.mascarar_demanda,
             atualizar_codigo: s.atualizar_codigo,
-        })
+        }
+    }
+}
+
+/// Um projeto cadastrado, como as configurações mostram (o CLI usa o mesmo).
+pub fn projeto_config(dados: &DiretorioDados, projeto: &str) -> Result<ProjetoConfig, String> {
+    cadastrado(dados, projeto).map(ProjetoConfig::from)
+}
+
+pub fn configuracoes(
+    dados: &DiretorioDados,
+    preparador: Option<&Preparador>,
+) -> Result<Configuracoes, String> {
+    let situacao = primeiro_uso::situacao(dados)?;
+    let projetos = Cadastro::em(dados.projetos())
+        .listar()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(ProjetoConfig::from)
         .collect();
     Ok(Configuracoes {
         cliente: situacao.cliente,

@@ -73,6 +73,7 @@ mod repositorios;
 mod resumo;
 mod reunioes;
 mod revisao;
+mod saude;
 mod terminal;
 #[cfg(test)]
 mod teste_base;
