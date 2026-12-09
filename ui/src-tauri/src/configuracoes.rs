@@ -499,7 +499,7 @@ fn copiar_e_conferir(origem: &Path, destino: &Path, arvore: &Arvore) -> Result<u
 }
 
 /// Reconstrói o índice a partir da base configurada. Devolve quantos documentos.
-fn reconstruir_indice(dados: &DiretorioDados, base: &Path) -> Result<usize, String> {
+pub fn reconstruir_indice(dados: &DiretorioDados, base: &Path) -> Result<usize, String> {
     let base = Base::abrir(base).map_err(|e| e.to_string())?;
     let mut indice =
         Indice::abrir(dados.arquivo_do_indice(), &base).map_err(|e| format!("índice: {e}"))?;
@@ -507,13 +507,19 @@ fn reconstruir_indice(dados: &DiretorioDados, base: &Path) -> Result<usize, Stri
     Ok(s.novos + s.alterados + s.inalterados)
 }
 
-/// Troca a pasta da base. A confirmação é da tela.
+/// Troca a pasta da base. A confirmação é da tela (ou do `--confirmar` do CLI).
+///
+/// Durante toda a troca, a trava da troca ([`crate::base::travar_troca`]) pausa
+/// as vigias da base, inclusive a do app aberto quando quem troca é o `cba admin`
+/// (#496); depois, o aviso da configuração as religa na base nova.
 pub fn trocar_base(
     dados: &DiretorioDados,
     restricoes: &Restricoes,
     destino: &str,
     modo: ModoTroca,
 ) -> Result<TrocaBase, String> {
+    let _troca = crate::base::travar_troca(dados)
+        .map_err(|e| format!("a pasta do índice está inacessível: {e}"))?;
     let avaliacao = avaliar_troca(dados, restricoes, destino)?;
     let recusa = match modo {
         ModoTroca::Mover => avaliacao.recusa_mover.clone(),

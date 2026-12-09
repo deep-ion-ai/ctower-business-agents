@@ -42,6 +42,12 @@ pub fn rodar() {
     }
     let sessoes = terminal::Estado::default();
     let vigias = Arc::new(vigia::Vigias::padrao());
+    let vigia_base = Arc::new(base::VigiaBase::default());
+    // A base trocada por outro processo (`cba admin base trocar`): a vigia religa
+    // na base nova.
+    if let Ok(dados) = DiretorioDados::padrao() {
+        base::acompanhar_trocas(&vigias, &vigia_base, dados);
+    }
     // Tokens e credenciais trocados por outro processo (`cba admin`) valem na hora:
     // o cache de credenciais deste processo não sabe do chaveiro mudado por fora.
     vigias.assinar(cba_core::configuracao::DIARIO_DO_APP, |a| {
@@ -63,7 +69,7 @@ pub fn rodar() {
         .plugin(tauri_plugin_dialog::init())
         .manage(sessoes.clone())
         .manage(vigias)
-        .manage(Arc::new(base::VigiaBase::default()))
+        .manage(vigia_base)
         .manage(Arc::new(clones::CloneEmAndamento::default()))
         .manage(Arc::new(analise::EvidenciasVistas::default()))
         .invoke_handler(tauri::generate_handler![
