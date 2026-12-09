@@ -25,6 +25,7 @@
 
 mod ajuda;
 mod app;
+mod conexao;
 // Parte da API (valores repetidos, confirmação, credencial, códigos) só é usada
 // pelos grupos das #494 a #497; os testes daqui a exercitam.
 #[allow(dead_code)]
@@ -46,7 +47,7 @@ pub use saida::{Codigo, ErroAdmin, Resultado, Saida};
 
 /// Grupos do `cba admin`, na ordem da ajuda. Cada sub-issue do épico #492
 /// acrescenta o seu.
-pub const GRUPOS: &[Grupo] = &[app::GRUPO];
+pub const GRUPOS: &[Grupo] = &[app::GRUPO, conexao::GRUPO];
 
 /// O que os argumentos pedem.
 #[derive(Debug)]

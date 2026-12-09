@@ -93,6 +93,10 @@ pub const CODIGOS_DE_SAIDA: &[(i32, &str)] = &[
 pub struct ErroAdmin {
     pub codigo: Codigo,
     pub mensagem: String,
+    /// Dados estruturados que acompanham o erro (`erro.detalhes` no JSON), para
+    /// o agente agir sem interpretar a mensagem: os passos de um teste que
+    /// falhou, os projetos que usam uma conexão.
+    pub detalhes: Option<Value>,
 }
 
 impl ErroAdmin {
@@ -100,8 +104,16 @@ impl ErroAdmin {
         Self {
             codigo,
             mensagem: mensagem.into(),
+            detalhes: None,
         }
     }
+
+    /// Acrescenta os dados estruturados do erro (`erro.detalhes`).
+    pub fn com_detalhes(mut self, detalhes: impl Serialize) -> Self {
+        self.detalhes = serde_json::to_value(detalhes).ok();
+        self
+    }
+
     pub fn uso(mensagem: impl Into<String>) -> Self {
         Self::novo(Codigo::Uso, mensagem)
     }
@@ -169,10 +181,13 @@ fn mascarar_valor(v: &mut Value) {
 pub fn json_do_resultado(resultado: &Resultado) -> Value {
     let mut v = match resultado {
         Ok(s) => json!({"ok": true, "dados": s.dados}),
-        Err(e) => json!({
-            "ok": false,
-            "erro": {"codigo": e.codigo.nome(), "mensagem": e.mensagem},
-        }),
+        Err(e) => {
+            let mut erro = json!({"codigo": e.codigo.nome(), "mensagem": e.mensagem});
+            if let Some(d) = &e.detalhes {
+                erro["detalhes"] = d.clone();
+            }
+            json!({"ok": false, "erro": erro})
+        }
     };
     mascarar_valor(&mut v);
     v
@@ -275,6 +290,20 @@ mod tests {
             v,
             json!({"ok": false, "erro": {"codigo": "nao_encontrado", "mensagem": "a conexão \"x\" não está cadastrada"}})
         );
+    }
+
+    #[test]
+    fn erro_com_detalhes_leva_os_dados_no_json() {
+        let r: Resultado = Err(ErroAdmin::conflito("em uso").com_detalhes(json!({"usos": [1]})));
+        let (c, o, _) = escrito(&r, true);
+        assert_eq!(c, 4);
+        let v: Value = serde_json::from_str(&o).unwrap();
+        assert_eq!(v["erro"]["detalhes"], json!({"usos": [1]}));
+        // Sem detalhes, o campo não aparece.
+        let r: Resultado = Err(ErroAdmin::conflito("em uso"));
+        let (_, o, _) = escrito(&r, true);
+        let v: Value = serde_json::from_str(&o).unwrap();
+        assert!(v["erro"].get("detalhes").is_none());
     }
 
     #[test]
