@@ -160,8 +160,32 @@ pub fn definir_comando_host(
     chaveiro.gravar(&conta_comando_global(&host), &Secret::new(comando))?;
     chaveiro.apagar(&conta_global(&host))?;
     esquecer_teste(dados, &conta_global(&host))?;
+    avisar_telas(dados);
     tracing::info!(host = %host, "comando do token do host definido");
     Ok(())
+}
+
+/// Apaga o token guardado e o comando do host, mas mantém o host na lista (ao
+/// contrário de [`remover_host`]). O último teste deixa de valer.
+pub fn apagar_token_host(
+    dados: &DiretorioDados,
+    chaveiro: &dyn Chaveiro,
+    host: &str,
+) -> Result<(), String> {
+    let host = host_valido(host)?;
+    chaveiro.apagar(&conta_global(&host))?;
+    chaveiro.apagar(&conta_comando_global(&host))?;
+    esquecer_teste(dados, &conta_global(&host))?;
+    avisar_telas(dados);
+    tracing::info!(host = %host, "token do host apagado");
+    Ok(())
+}
+
+/// Avisa as telas abertas (e o app, que esvazia o cache de credenciais) de que
+/// um token mudou no chaveiro: gravar no chaveiro não passa pela trava da
+/// configuração, então o aviso é explícito.
+pub fn avisar_telas(dados: &DiretorioDados) {
+    cba_core::configuracao::notificar(dados, cba_core::eventos::Mudanca::Configuracao);
 }
 
 /// O token do alvo mudou: o último teste deixa de valer.
@@ -288,6 +312,266 @@ pub fn testar_repositorio(
     };
     tracing::info!(repositorio = %repo.rotulo(), ok = teste.ok, "token do repositório testado");
     registrar(dados, cba_repos::chaveiro::conta_propria(repo), teste)
+}
+
+// ---------------------------------------------------------------------------
+// Hosts conhecidos e alvos de teste (a mesma regra da seção Acessos da tela)
+
+/// Um uso do token global de um host: um repositório de código ou as issues.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsoHost {
+    pub projeto_id: String,
+    pub projeto_nome: String,
+    /// Último trecho do caminho do repositório, ou "issues".
+    pub rotulo: String,
+}
+
+/// Um host com token global: `github.com`, os dos repositórios e das issues dos
+/// projetos e os acrescentados à mão. Espelha `hostsDosProjetos` (`acessos.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostConhecido {
+    pub host: String,
+    pub forja: ForgeKind,
+    pub usos: Vec<UsoHost>,
+    /// Acrescentado à mão (não vem dos projetos).
+    pub extra: bool,
+    /// Um repositório do host que usa o token global, para testar pelo git.
+    #[serde(skip)]
+    pub exemplo: Option<RepositorioCodigo>,
+}
+
+/// O GitHub só em `github.com`; qualquer outro host é GitLab (`forjaDoHost`).
+pub fn forja_do_host(host: &str) -> ForgeKind {
+    if host.trim().eq_ignore_ascii_case("github.com") {
+        ForgeKind::Github
+    } else {
+        ForgeKind::Gitlab
+    }
+}
+
+/// Os hosts com token global, na ordem da tela: `github.com`, os dos projetos e,
+/// por fim, os acrescentados à mão.
+pub fn hosts_conhecidos(dados: &DiretorioDados) -> Result<Vec<HostConhecido>, String> {
+    let projetos = cba_index::Cadastro::em(dados.projetos())
+        .listar()
+        .map_err(|e| e.to_string())?;
+    let mut hosts: Vec<HostConhecido> = Vec::new();
+    fn obter<'a>(
+        hosts: &'a mut Vec<HostConhecido>,
+        host: &str,
+        forja: ForgeKind,
+        extra: bool,
+    ) -> &'a mut HostConhecido {
+        let h = host.trim().to_ascii_lowercase();
+        let i = match hosts.iter().position(|x| x.host == h) {
+            Some(i) => i,
+            None => {
+                hosts.push(HostConhecido {
+                    host: h,
+                    forja,
+                    usos: Vec::new(),
+                    extra,
+                    exemplo: None,
+                });
+                hosts.len() - 1
+            }
+        };
+        &mut hosts[i]
+    }
+    obter(&mut hosts, "github.com", ForgeKind::Github, false);
+    for p in &projetos {
+        let uso = |rotulo: String| UsoHost {
+            projeto_id: p.id.clone(),
+            projeto_nome: p.nome.clone(),
+            rotulo,
+        };
+        for c in &p.repositorios.codigo {
+            if c.host.trim().is_empty() {
+                continue;
+            }
+            let item = obter(&mut hosts, &c.host, c.forja, false);
+            if c.token != cba_repos::OrigemToken::Global {
+                continue;
+            }
+            let rotulo = c
+                .caminho
+                .split('/')
+                .rfind(|t| !t.is_empty())
+                .unwrap_or(&c.caminho)
+                .to_string();
+            item.usos.push(uso(rotulo));
+            item.exemplo.get_or_insert_with(|| c.clone());
+        }
+        match &p.repositorios.tracker {
+            Some(cba_repos::TrackerConfig::Gitlab(t)) if !t.host.trim().is_empty() => {
+                let item = obter(&mut hosts, &t.host, ForgeKind::Gitlab, false);
+                if t.credential_cmd.trim().is_empty() {
+                    item.usos.push(uso("issues".into()));
+                }
+            }
+            Some(cba_repos::TrackerConfig::Github(_)) => {
+                obter(&mut hosts, "github.com", ForgeKind::Github, false)
+                    .usos
+                    .push(uso("issues".into()));
+            }
+            _ => {}
+        }
+    }
+    for e in hosts_cadastrados(dados)? {
+        let item = obter(&mut hosts, &e.host, e.forja, true);
+        if item.usos.is_empty() {
+            item.forja = e.forja;
+        }
+    }
+    Ok(hosts)
+}
+
+/// Os repositórios de código com token próprio ou comando, que têm precedência
+/// sobre o do host: `(projeto, repositório)`.
+pub fn repositorios_com_token_proprio(
+    dados: &DiretorioDados,
+) -> Result<Vec<(String, RepositorioCodigo)>, String> {
+    let projetos = cba_index::Cadastro::em(dados.projetos())
+        .listar()
+        .map_err(|e| e.to_string())?;
+    Ok(projetos
+        .into_iter()
+        .flat_map(|p| {
+            let id = p.id;
+            p.repositorios
+                .codigo
+                .into_iter()
+                .filter(|c| c.token != cba_repos::OrigemToken::Global)
+                .map(move |c| (id.clone(), c))
+        })
+        .collect())
+}
+
+/// O repositório de código cadastrado em algum projeto com esse `host` e
+/// `caminho`.
+pub fn repositorio_cadastrado(
+    dados: &DiretorioDados,
+    alvo: &AlvoToken,
+) -> Result<Option<RepositorioCodigo>, String> {
+    alvo.conta()?;
+    let procurado = RepositorioCodigo {
+        host: alvo.host.clone(),
+        caminho: alvo.caminho.clone().unwrap_or_default(),
+        ..Default::default()
+    }
+    .chave();
+    Ok(cba_index::Cadastro::em(dados.projetos())
+        .listar()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .flat_map(|p| p.repositorios.codigo)
+        .find(|c| c.chave() == procurado))
+}
+
+/// O repositório `alvo` (`host` + `caminho`) para testar: o cadastrado em algum
+/// projeto, com a origem do token que ele usa; sem cadastro, um repositório
+/// avulso, que usa o token só dele se houver, senão o do host.
+pub fn repositorio_para_teste(
+    dados: &DiretorioDados,
+    chaveiro: &dyn Chaveiro,
+    alvo: &AlvoToken,
+) -> Result<RepositorioCodigo, String> {
+    if let Some(r) = repositorio_cadastrado(dados, alvo)? {
+        return Ok(r);
+    }
+    Ok(RepositorioCodigo {
+        forja: forja_do_host(&alvo.host),
+        host: alvo.host.trim().to_ascii_lowercase(),
+        caminho: alvo
+            .caminho
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .trim_matches('/')
+            .to_string(),
+        token: if chaveiro.ler(&alvo.conta()?)?.is_some() {
+            cba_repos::OrigemToken::Proprio
+        } else {
+            cba_repos::OrigemToken::Global
+        },
+        ..Default::default()
+    })
+}
+
+/// Por que um teste de token falhou, a partir da mensagem (que já vem sem o
+/// token): o `cba admin acesso testar` separa o token recusado do host que não
+/// respondeu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FalhaTeste {
+    /// A forja respondeu e recusou o token (inválido, expirado, revogado, sem
+    /// permissão).
+    Recusado,
+    /// Não houve resposta: DNS, conexão, tempo, TLS.
+    Inacessivel,
+    /// A forja respondeu, mas o repositório não existe ou o token não o enxerga.
+    NaoEncontrado,
+    Outra,
+}
+
+pub fn classificar_falha(mensagem: &str) -> FalhaTeste {
+    let t = mensagem.to_lowercase();
+    let tem = |ps: &[&str]| ps.iter().any(|p| t.contains(p));
+    // "gh não encontrado: instale-o…": falta a ferramenta, não o repositório.
+    if tem(&["instale"]) {
+        return FalhaTeste::Outra;
+    }
+    // A rede vem primeiro: uma falha de conexão pode citar a URL com "403" ou
+    // "token" sem que a forja tenha respondido.
+    if tem(&[
+        "não respondeu a tempo",
+        "host não encontrado",
+        "could not resolve",
+        "no such host",
+        "dial tcp",
+        "connection refused",
+        "connection reset",
+        "connection timed out",
+        "timed out",
+        "network is unreachable",
+        "no route to host",
+        "failed to connect",
+        "error connecting",
+        "x509",
+        "ssl certificate",
+        "tls handshake",
+        "tls:",
+    ]) {
+        return FalhaTeste::Inacessivel;
+    }
+    if tem(&[
+        "401",
+        "403",
+        "bad credentials",
+        "unauthorized",
+        "forbidden",
+        "authentication failed",
+        "recusou o token",
+        "recusou a",
+        "acesso negado",
+        "negou o acesso",
+        "revogado",
+        "expirou",
+        "invalid token",
+        "token inválido",
+    ]) {
+        return FalhaTeste::Recusado;
+    }
+    if tem(&[
+        "404",
+        "not found",
+        "não encontrou",
+        "repositório não encontrado",
+    ]) {
+        return FalhaTeste::NaoEncontrado;
+    }
+    FalhaTeste::Outra
 }
 
 // ---------------------------------------------------------------------------
@@ -493,6 +777,89 @@ printf 'HTTP/2.0 200 OK\ngithub-authentication-token-expiration: 2027-03-01 00:0
                 .expose(),
             "so-dele"
         );
+    }
+
+    #[test]
+    fn classifica_a_falha_do_teste_pelas_mensagens_reais() {
+        use FalhaTeste::*;
+        let casos = [
+            (
+                "GitHub: recusou o token: gh: Bad credentials (HTTP 401)",
+                Recusado,
+            ),
+            (
+                "GitLab: o GitLab diz que o token foi revogado ou expirou",
+                Recusado,
+            ),
+            (
+                "a API do GitHub recusou o token (inválido, expirado ou revogado) (HTTP 401)",
+                Recusado,
+            ),
+            (
+                "a API do GitLab negou o acesso: o token não tem permissão de leitura (403)",
+                Recusado,
+            ),
+            (
+                "acesso negado: confira o token (precisa de permissão de leitura do repositório)",
+                Recusado,
+            ),
+            (
+                "GitHub: o servidor não respondeu a tempo: confira o host e a rede",
+                Inacessivel,
+            ),
+            (
+                "host não encontrado: confira a URL e a rede (fatal: Could not resolve host: x)",
+                Inacessivel,
+            ),
+            (
+                "GitLab: recusou o token: Get \"https://gl.test/api/v4/user\": dial tcp: lookup gl.test: no such host",
+                Inacessivel,
+            ),
+            (
+                "GitHub: recusou o token: error connecting to api.github.com",
+                Inacessivel,
+            ),
+            (
+                "a API do GitHub não encontrou dono/web com este token (o repositório não existe ou o token não tem acesso a ele) (HTTP 404)",
+                NaoEncontrado,
+            ),
+            (
+                "repositório não encontrado (ou o token não tem acesso a ele)",
+                NaoEncontrado,
+            ),
+            (
+                "gh não encontrado: instale-o para testar o token de github.com",
+                Outra,
+            ),
+            ("git não encontrado: instale o git e deixe-o no PATH", Outra),
+            ("o git falhou sem mensagem", Outra),
+        ];
+        for (m, esperado) in casos {
+            assert_eq!(classificar_falha(m), esperado, "{m}");
+        }
+    }
+
+    #[test]
+    fn apagar_o_token_do_host_mantem_o_host_na_lista() {
+        let d = tempfile::tempdir().unwrap();
+        let dados = DiretorioDados::em(d.path().join("dados"));
+        let c = ChaveiroMemoria::default();
+        adicionar_host(&dados, "gitlab.example.com", ForgeKind::Gitlab).unwrap();
+        c.gravar(&conta_global("gitlab.example.com"), &Secret::new("glpat"))
+            .unwrap();
+        c.gravar(
+            &conta_comando_global("gitlab.example.com"),
+            &Secret::new("echo x"),
+        )
+        .unwrap();
+        apagar_token_host(&dados, &c, "GitLab.Example.com").unwrap();
+        assert!(
+            c.ler(&conta_global("gitlab.example.com"))
+                .unwrap()
+                .is_none()
+        );
+        assert!(comando_global("gitlab.example.com", &c).unwrap().is_none());
+        assert_eq!(hosts_cadastrados(&dados).unwrap().len(), 1);
     }
 
     #[test]

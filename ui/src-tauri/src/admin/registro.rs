@@ -221,6 +221,11 @@ impl Entrada {
         ))
     }
 
+    /// Se `--credencial-stdin` ou `--credencial-env` foi passada (sem ler nada).
+    pub fn pediu_credencial(&self) -> bool {
+        self.credencial.is_some()
+    }
+
     /// A credencial pedida por `--credencial-stdin` ou `--credencial-env`, lida
     /// agora e já no mascaramento central. `None` se nenhuma foi pedida.
     pub fn credencial(&self) -> Result<Option<Secret>, ErroAdmin> {
