@@ -62,6 +62,15 @@ $r1 = Initialize-Cenario; Publish-Release $r1 ('ab' * 32)
 $r = Invoke-Instalador $r1 @('-DryRun')
 Assert-Teste 'hash divergente aborta' ($r.Codigo -ne 0 -and $r.Saida -match 'SHA-256 nao confere' -and $r.Saida -match 'Instalacao abortada') $r
 
+# O plano fala do PATH do usuario, e o modo de teste nao mexe nele.
+function Get-PathUsuario {
+    $chave = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    try { "$($chave.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))" } finally { $chave.Close() }
+}
+$antes = Get-PathUsuario
+$r = Invoke-Instalador $r0 @('-DryRun')
+Assert-Teste 'PATH no plano e intocado no -DryRun' ($r.Codigo -eq 0 -and $r.Saida -match 'comando cba: por .* no PATH do usuario' -and (Get-PathUsuario) -ceq $antes) $r
+
 # Mesma variavel de ambiente de iex: CBA_DRY_RUN, invocado como scriptblock com parametro.
 $env:CBA_DRY_RUN = '1'
 $r = Invoke-Instalador $r0 @('-Yes') -ScriptBlock

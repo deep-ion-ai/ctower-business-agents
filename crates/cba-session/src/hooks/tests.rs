@@ -836,6 +836,69 @@ fn protecao_nega_bash_nas_sessoes_do_projeto() {
     assert_eq!(c.enviar("PreToolUse", bash, &c.codigo), Resposta::seguir());
 }
 
+/// O `cba admin` é negado nas sessões do projeto (#493), mesmo sem a proteção
+/// contra edição; os outros modos do `cba` e os outros comandos seguem.
+#[test]
+fn cba_admin_e_negado_nas_sessoes_do_projeto() {
+    let c = Cenario::novo();
+    c.enviar("SessionStart", json!({}), &c.codigo);
+    for (ferramenta, comando) in [
+        ("Bash", "cba admin conexoes listar --json"),
+        ("Bash", "/opt/cba/cba admin app situacao"),
+        (
+            "PowerShell",
+            r#"& "C:\Users\ana\AppData\Local\Ctower Business Agents\cba.exe" admin esquema --json"#,
+        ),
+    ] {
+        let r = c.enviar(
+            "PreToolUse",
+            json!({"tool_name": ferramenta, "tool_input": {"command": comando}}),
+            &c.codigo,
+        );
+        assert_eq!(r.codigo, 0, "{comando}");
+        let saida = &r.saida["hookSpecificOutput"];
+        assert_eq!(saida["permissionDecision"], "deny", "{comando}");
+        assert_eq!(
+            saida["permissionDecisionReason"],
+            protecao::MOTIVO_ADMIN,
+            "{comando}"
+        );
+    }
+    for comando in ["cba mcp", "cba --version", "ls admin"] {
+        assert_eq!(
+            c.enviar(
+                "PreToolUse",
+                json!({"tool_name": "Bash", "tool_input": {"command": comando}}),
+                &c.codigo,
+            ),
+            Resposta::seguir(),
+            "{comando}"
+        );
+    }
+}
+
+/// A sessão do assistente de configuração (#498) roda fora das pastas dos
+/// projetos: o `cba admin` segue nela, e continua negado na sessão do projeto.
+#[test]
+fn cba_admin_segue_na_pasta_do_assistente_e_e_negado_no_projeto() {
+    let c = Cenario::novo();
+    let assistente = c.dados.assistente_configuracao();
+    fs::create_dir_all(&assistente).unwrap();
+    let comando = json!({
+        "tool_name": "Bash",
+        "tool_input": {"command": "/opt/cba/cba admin conexao criar --json"},
+    });
+    let mut entrada = comando.clone();
+    entrada["session_id"] = "sessao-do-assistente".into();
+    entrada["cwd"] = assistente.to_string_lossy().into_owned().into();
+    entrada["hook_event_name"] = "PreToolUse".into();
+    let r = tratar("PreToolUse", entrada.to_string().as_bytes(), &c.contexto());
+    assert_eq!(r, Resposta::seguir());
+
+    let r = c.enviar("PreToolUse", comando, &c.codigo);
+    assert_eq!(r.saida["hookSpecificOutput"]["permissionDecision"], "deny");
+}
+
 /// Workflow da análise (#371), com os payloads do Claude Code 2.1.331: o `Stop`
 /// logo depois do lançamento mantém a sessão ativa, os agentes e as fases do
 /// `journal.jsonl` vão para a análise e o aviso de fim fecha a execução.

@@ -176,6 +176,36 @@ h3.titulo-formulario {
   gap: 16px;
 }
 
+.primeiro-uso-alternativa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.primeiro-uso-alternativa > p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+/* Botão do assistente de configuração (#498) sem o Claude Code: a explicação embaixo. */
+.assistente-indisponivel > p {
+  margin: 4px 0 0;
+}
+
+.tela-assistente {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  height: 100%;
+}
+
+.tela-assistente .terminal-claude {
+  flex: 1;
+  min-height: 20rem;
+}
+
 .etapas {
   display: flex;
   flex-wrap: wrap;

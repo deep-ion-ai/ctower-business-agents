@@ -630,6 +630,43 @@ fn vigia_reflete_edicao_externa_em_poucos_segundos() {
     assert!(mudancas[0].novos > 0);
 }
 
+/// Com a guarda devolvendo `None`, as rodadas são puladas (o índice não muda);
+/// quando ela volta a liberar, a vigia retoma (#496).
+#[test]
+fn vigia_com_guarda_pula_as_rodadas_pausadas() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let (_dir, base, _projeto, arquivo) = montar_base();
+    let liberada = Arc::new(AtomicBool::new(false));
+    let rodadas = Arc::new(AtomicUsize::new(0));
+    let (l, r) = (Arc::clone(&liberada), Arc::clone(&rodadas));
+    let vigia = Vigia::iniciar_com_guarda(
+        &arquivo,
+        &base,
+        Duration::from_millis(20),
+        move || l.load(Ordering::SeqCst).then_some(()),
+        move |_| {
+            r.fetch_add(1, Ordering::SeqCst);
+        },
+    )
+    .unwrap();
+    let leitor = Indice::abrir(&arquivo, &base).unwrap();
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(rodadas.load(Ordering::SeqCst), 0);
+    assert!(achados(&leitor, &Consulta::nova("carencia")).is_empty());
+
+    liberada.store(true, Ordering::SeqCst);
+    let inicio = Instant::now();
+    while rodadas.load(Ordering::SeqCst) == 0 {
+        assert!(
+            inicio.elapsed() < Duration::from_secs(10),
+            "vigia não retomou"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!achados(&leitor, &Consulta::nova("carencia")).is_empty());
+    vigia.parar();
+}
+
 #[test]
 fn processos_ao_mesmo_tempo() {
     let (_dir, base, _projeto, arquivo) = montar_base();

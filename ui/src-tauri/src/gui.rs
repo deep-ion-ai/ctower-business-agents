@@ -6,10 +6,10 @@ use cba_session::clientes::{self, EstadoClientes};
 use std::sync::Arc;
 
 use crate::{
-    acessos, alteracoes, ambiente_teste, analise, base, clones, cobertura, codigo_da_sessao,
-    conducao, conexoes, configuracoes, consultas, conversa, demandas, docs_externos,
-    documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio, issues_projeto,
-    links_projeto, manual, migracao_conexoes, migracao_entregaveis, mudancas,
+    acessos, alteracoes, ambiente_teste, analise, assistente, base, clones, cobertura,
+    codigo_da_sessao, comando_terminal, conducao, conexoes, configuracoes, consultas, conversa,
+    demandas, docs_externos, documentacao_do_mapa, entregaveis_demanda, funcionalidades, inicio,
+    issues_projeto, links_projeto, manual, migracao_conexoes, migracao_entregaveis, mudancas,
     painel_funcionalidade, pauta, primeiro_uso, projeto, prompts, prototipo, publicacao,
     rastreabilidade, registros, repositorios, resumo, reunioes, revisao, terminal, tokens, vigia,
     vincular_issues, workflows,
@@ -42,6 +42,23 @@ pub fn rodar() {
     }
     let sessoes = terminal::Estado::default();
     let vigias = Arc::new(vigia::Vigias::padrao());
+    let vigia_base = Arc::new(base::VigiaBase::default());
+    // A base trocada por outro processo (`cba admin base trocar`): a vigia religa
+    // na base nova.
+    if let Ok(dados) = DiretorioDados::padrao() {
+        base::acompanhar_trocas(&vigias, &vigia_base, dados);
+    }
+    // Tokens e credenciais trocados por outro processo (`cba admin`) valem na hora:
+    // o cache de credenciais deste processo não sabe do chaveiro mudado por fora.
+    vigias.assinar(cba_core::configuracao::DIARIO_DO_APP, |a| {
+        if let vigia::Aviso::Mudanca {
+            mudanca: cba_core::eventos::Mudanca::Configuracao | cba_core::eventos::Mudanca::Conexoes,
+            ..
+        } = a
+        {
+            cba_repos::providers::Resolvedor::global().esquecer_tudo();
+        }
+    });
     tauri::Builder::default()
         // Abre os links oficiais da orientação dos clientes no navegador (só os
         // domínios liberados em capabilities/default.json) e, pelo Rust, os links
@@ -52,7 +69,7 @@ pub fn rodar() {
         .plugin(tauri_plugin_dialog::init())
         .manage(sessoes.clone())
         .manage(vigias)
-        .manage(Arc::new(base::VigiaBase::default()))
+        .manage(vigia_base)
         .manage(Arc::new(clones::CloneEmAndamento::default()))
         .manage(Arc::new(analise::EvidenciasVistas::default()))
         .invoke_handler(tauri::generate_handler![
@@ -64,6 +81,8 @@ pub fn rodar() {
             terminal::enviar_prompt_terminal,
             terminal::encerrar_terminal,
             terminal::ultima_sessao_terminal,
+            assistente::disponibilidade_assistente,
+            assistente::abrir_assistente_configuracao,
             conexoes::descritores_conexao_app,
             conexoes::listar_conexoes_app,
             conexoes::salvar_conexao_app,
@@ -71,6 +90,8 @@ pub fn rodar() {
             conexoes::guardar_credencial_conexao_app,
             conexoes::testar_conexao_app,
             conexoes::erro_migracao_conexoes_app,
+            comando_terminal::situacao_comando_terminal_app,
+            comando_terminal::instalar_comando_terminal_app,
             primeiro_uso::situacao_app,
             primeiro_uso::escolher_cliente_app,
             primeiro_uso::avaliar_base_app,

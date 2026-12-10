@@ -96,74 +96,76 @@ pub(crate) fn migrar_com(
     chaveiro: &dyn Chaveiro,
     mut gravar_projeto: impl FnMut(&Cadastro, &Projeto) -> Result<(), String>,
 ) -> Result<ResumoMigracao, String> {
-    let cadastro = Cadastro::em(dados.projetos());
-    let projetos = cadastro.listar().map_err(|e| e.to_string())?;
-    let mut resumo = ResumoMigracao::default();
-    let pendentes: Vec<Projeto> = projetos
-        .into_iter()
-        .filter(precisa_migrar)
-        .filter(|p| match p.validar() {
-            Ok(()) => true,
-            Err(e) => {
-                resumo.pulados.push((p.id.clone(), e.to_string()));
-                false
-            }
-        })
-        .collect();
-    if pendentes.is_empty() {
-        return Ok(resumo);
-    }
-
-    resumo.backups = backup(dados, &pendentes)?;
-    let mut pulados = Vec::new();
-    let resultado = (|| {
-        let mut lista = conexoes::conexoes(dados)?;
-        let antes = lista.len();
-        let mut migrados = Vec::new();
-        for mut p in pendentes {
-            // Um cadastro que não se converte (endereço inválido) fica como
-            // estava, pelo caminho legado, e os outros seguem.
-            let mut tentativa = lista.clone();
-            let r = apontar(&mut p.repositorios, &mut tentativa, chaveiro)
-                .and_then(|()| conexoes::aplicar_conexoes(&mut p.repositorios, &tentativa));
-            match r {
-                Ok(()) => {
-                    lista = tentativa;
-                    migrados.push(p);
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Conexoes, || {
+        let cadastro = Cadastro::em(dados.projetos());
+        let projetos = cadastro.listar().map_err(|e| e.to_string())?;
+        let mut resumo = ResumoMigracao::default();
+        let pendentes: Vec<Projeto> = projetos
+            .into_iter()
+            .filter(precisa_migrar)
+            .filter(|p| match p.validar() {
+                Ok(()) => true,
+                Err(e) => {
+                    resumo.pulados.push((p.id.clone(), e.to_string()));
+                    false
                 }
-                Err(e) => pulados.push((p.id.clone(), e)),
+            })
+            .collect();
+        if pendentes.is_empty() {
+            return Ok(resumo);
+        }
+
+        resumo.backups = backup(dados, &pendentes)?;
+        let mut pulados = Vec::new();
+        let resultado = (|| {
+            let mut lista = conexoes::conexoes(dados)?;
+            let antes = lista.len();
+            let mut migrados = Vec::new();
+            for mut p in pendentes {
+                // Um cadastro que não se converte (endereço inválido) fica como
+                // estava, pelo caminho legado, e os outros seguem.
+                let mut tentativa = lista.clone();
+                let r = apontar(&mut p.repositorios, &mut tentativa, chaveiro)
+                    .and_then(|()| conexoes::aplicar_conexoes(&mut p.repositorios, &tentativa));
+                match r {
+                    Ok(()) => {
+                        lista = tentativa;
+                        migrados.push(p);
+                    }
+                    Err(e) => pulados.push((p.id.clone(), e)),
+                }
+            }
+            conexoes::gravar(dados, &lista)?;
+            for p in &migrados {
+                gravar_projeto(&cadastro, p).map_err(|e| format!("projeto {}: {e}", p.nome))?;
+            }
+            Ok::<_, String>((
+                lista[antes..].iter().map(|c| c.nome.clone()).collect(),
+                migrados.into_iter().map(|p| p.id).collect(),
+            ))
+        })();
+        match resultado {
+            Ok((criadas, projetos)) => {
+                resumo.criadas = criadas;
+                resumo.projetos = projetos;
+                resumo.pulados.extend(pulados);
+                Ok(resumo)
+            }
+            Err(e) => {
+                let restaurado = restaurar(&resumo.backups);
+                Err(match restaurado {
+                    Ok(()) => format!(
+                        "a migração dos cadastros para conexões falhou e foi desfeita (os cadastros \
+                     antigos continuam valendo): {e}"
+                    ),
+                    Err(r) => format!(
+                        "a migração dos cadastros para conexões falhou ({e}) e o backup não pôde \
+                     ser restaurado ({r}): os arquivos de backup estão ao lado dos originais"
+                    ),
+                })
             }
         }
-        conexoes::gravar(dados, &lista)?;
-        for p in &migrados {
-            gravar_projeto(&cadastro, p).map_err(|e| format!("projeto {}: {e}", p.nome))?;
-        }
-        Ok::<_, String>((
-            lista[antes..].iter().map(|c| c.nome.clone()).collect(),
-            migrados.into_iter().map(|p| p.id).collect(),
-        ))
-    })();
-    match resultado {
-        Ok((criadas, projetos)) => {
-            resumo.criadas = criadas;
-            resumo.projetos = projetos;
-            resumo.pulados.extend(pulados);
-            Ok(resumo)
-        }
-        Err(e) => {
-            let restaurado = restaurar(&resumo.backups);
-            Err(match restaurado {
-                Ok(()) => format!(
-                    "a migração dos cadastros para conexões falhou e foi desfeita (os cadastros \
-                     antigos continuam valendo): {e}"
-                ),
-                Err(r) => format!(
-                    "a migração dos cadastros para conexões falhou ({e}) e o backup não pôde \
-                     ser restaurado ({r}): os arquivos de backup estão ao lado dos originais"
-                ),
-            })
-        }
-    }
+    })
 }
 
 /// Algum cadastro de rastreador ou repositório ainda sem conexão.

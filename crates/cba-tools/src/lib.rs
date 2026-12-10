@@ -97,6 +97,7 @@ pub mod analises;
 pub mod andamento;
 pub mod aprovacao;
 pub mod aprovacao_ata;
+pub mod assistente;
 pub mod banco;
 mod banco_conectado;
 pub mod cenarios;

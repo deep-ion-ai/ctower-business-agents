@@ -637,7 +637,8 @@ fn textos_mostram_quando_a_base_sobrepoe_o_padrao() {
     // Um roteiro por fluxo: todos revisados (os de revisão, histórias e cenários
     // na #168).
     assert_eq!(de(GrupoTexto::Roteiro), 7);
-    assert_eq!(de(GrupoTexto::Prompt), 9);
+    // Os prompts prontos e o do assistente de configuração (#498).
+    assert_eq!(de(GrupoTexto::Prompt), 10);
     assert_eq!(de(GrupoTexto::RegrasDoProjeto), 1);
     assert_eq!(de(GrupoTexto::Exportacao), 3);
     let json = serde_json::to_value(&lista).unwrap();

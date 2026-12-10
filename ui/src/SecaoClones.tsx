@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { mensagemDe } from "./analise";
 import { Alerta, BarraAcoes, Secao } from "./componentes";
+import { useMudancasDoApp, type VigiarAvisos } from "./mudancasDoApp";
 import type { ApiRepositorios } from "./repositorios";
 
 type Api = Pick<ApiRepositorios, "pastaClones" | "definirPastaClones">;
@@ -9,17 +10,23 @@ type Api = Pick<ApiRepositorios, "pastaClones" | "definirPastaClones">;
  * Clones (#179): a pasta onde o app clona os repositórios de código. Os tokens (PAT)
  * ficam na seção Acessos (`SecaoAcessos`, #193).
  */
-export function SecaoClones({ api }: { api: Api }) {
+export function SecaoClones({ api, vigiar }: { api: Api; vigiar?: VigiarAvisos }) {
   return (
     <Secao titulo="Clones">
-      <PastaClones api={api} />
+      <PastaClones api={api} vigiar={vigiar} />
     </Secao>
   );
 }
 
-function PastaClones({ api }: { api: Api }) {
+const MUDANCAS_CLONES = ["configuracao"] as const;
+
+function PastaClones({ api, vigiar }: { api: Api; vigiar?: VigiarAvisos }) {
   const [pasta, setPasta] = useState("");
   const [gravada, setGravada] = useState<string | null>(null);
+  const lida = useRef<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  // A pasta mudada por fora (ex.: `cba admin` no terminal, #493) é relida.
+  useMudancasDoApp(MUDANCAS_CLONES, () => setRecarga((r) => r + 1), vigiar);
   const [ocupado, setOcupado] = useState(false);
   const [salvo, setSalvo] = useState(false);
   const [falha, setFalha] = useState<string | null>(null);
@@ -30,14 +37,17 @@ function PastaClones({ api }: { api: Api }) {
       .then(() => api.pastaClones())
       .then((p) => {
         if (!ativo) return;
+        const anterior = lida.current ?? "";
+        lida.current = p ?? null;
         setGravada(p ?? null);
-        setPasta(p ?? "");
+        // O que o analista está digitando fica; só o campo intocado acompanha a releitura.
+        setPasta((atual) => (atual === anterior ? (p ?? "") : atual));
       })
       .catch((e: unknown) => ativo && setFalha(mensagemDe(e)));
     return () => {
       ativo = false;
     };
-  }, [api]);
+  }, [api, recarga]);
 
   const salvar = () => {
     setOcupado(true);
@@ -46,6 +56,7 @@ function PastaClones({ api }: { api: Api }) {
     api
       .definirPastaClones(pasta.trim())
       .then((p) => {
+        lida.current = p;
         setGravada(p);
         setPasta(p);
         setSalvo(true);

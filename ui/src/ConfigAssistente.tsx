@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { mensagemDe } from "./analise";
 import type { EstadoClientes } from "./clientes";
 import { Alerta, BarraAcoes, Secao, Selo } from "./componentes";
@@ -52,6 +52,8 @@ export function ConfigAssistente({
   aoMudar: () => void;
 }) {
   const [escolhido, setEscolhido] = useState<ClientePreferido>(cliente ?? "terminalEmbutido");
+  // O cliente gravado mudou por fora (ex.: `cba admin` no terminal, #493): a tela relê.
+  useEffect(() => setEscolhido(cliente ?? "terminalEmbutido"), [cliente]);
   const [gravando, setGravando] = useState(false);
   const [falha, setFalha] = useState<string | null>(null);
   const [salvo, setSalvo] = useState(false);

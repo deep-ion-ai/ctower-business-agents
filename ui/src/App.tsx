@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { apiAnaliseTauri, mensagemDe, type ApiAnalise } from "./analise";
 import { AssistentePrimeiroUso, type FimPrimeiroUso } from "./AssistentePrimeiroUso";
+import { ProvedorAssistente } from "./AssistenteConfiguracao";
+import type { ApiAssistente, MotivoAssistente } from "./assistente";
 import { AvisoMigracao } from "./AvisoMigracao";
 import { apiMigracaoTauri, type ApiMigracao, type AvisoMigracao as Aviso } from "./migracao";
 import { apiPrimeiroUsoTauri, type ApiPrimeiroUso, type Situacao } from "./primeiroUso";
@@ -21,12 +23,15 @@ export function App({
   api = apiPrimeiroUsoTauri,
   apiAnalise = apiAnaliseTauri,
   apiMigracao = apiMigracaoTauri,
+  apiAssistente,
 }: {
   api?: ApiPrimeiroUso;
   /** Cria a primeira análise ao concluir o assistente; para testes. */
   apiAnalise?: Pick<ApiAnalise, "criarAnalise">;
   /** Migração das configurações do Claude Code para as pastas (#305); para testes. */
   apiMigracao?: ApiMigracao;
+  /** Assistente de configuração (#498); para testes. */
+  apiAssistente?: ApiAssistente;
 }) {
   const [versao, setVersao] = useState<string | null>(null);
   const [situacao, setSituacao] = useState<Situacao | null>(null);
@@ -113,6 +118,16 @@ export function App({
     carregar();
   };
 
+  /**
+   * "Configurar com o assistente" no primeiro uso (#498): sai do passo a passo e abre a
+   * navegação com a aba do assistente. O primeiro uso continua pendente até o agente (ou
+   * o analista) concluí-lo; "Refazer o primeiro uso" volta ao passo a passo.
+   */
+  const abrirAssistente = useCallback((motivo: MotivoAssistente) => {
+    setInicio({ projeto: "", tela: { tipo: "assistente", motivo } });
+    setAssistente(false);
+  }, []);
+
   const avisoFalha = falha && (
     <div className="banner" role="alert">
       Não foi possível ler a configuração do app: {falha}
@@ -124,6 +139,7 @@ export function App({
       <Navegacao
         key={inicio?.projeto ?? ""}
         inicial={inicio?.tela}
+        apiAssistente={apiAssistente}
         abrirLink={api.abrirLink}
         aoPrimeiroUso={reabrir}
         refazerPrimeiroUso={situacao ? reabrir : undefined}
@@ -145,7 +161,9 @@ export function App({
       <Titlebar produto={PRODUTO} versao={versao} />
       <main className="primeiro-uso">
         {situacao && assistente && (
-          <AssistentePrimeiroUso api={api} situacao={situacao} aoConcluir={concluir} />
+          <ProvedorAssistente abrir={abrirAssistente} api={apiAssistente} abrirLink={api.abrirLink}>
+            <AssistentePrimeiroUso api={api} situacao={situacao} aoConcluir={concluir} />
+          </ProvedorAssistente>
         )}
       </main>
     </div>

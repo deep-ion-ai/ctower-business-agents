@@ -38,17 +38,19 @@ pub fn pasta_clones(dados: &DiretorioDados) -> Result<Option<PathBuf>, String> {
 
 /// Grava a pasta base dos clones (caminho completo).
 pub fn definir_pasta_clones(dados: &DiretorioDados, pasta: &str) -> Result<PathBuf, String> {
-    let p = PathBuf::from(pasta.trim());
-    if !p.is_absolute() {
-        return Err(format!(
-            "informe o caminho completo da pasta dos clones: {}",
-            p.display()
-        ));
-    }
-    let mut prefs = Preferencias::ler(dados)?;
-    prefs.pasta_clones = Some(p.clone());
-    prefs.gravar(dados)?;
-    Ok(p)
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Configuracao, || {
+        let p = PathBuf::from(pasta.trim());
+        if !p.is_absolute() {
+            return Err(format!(
+                "informe o caminho completo da pasta dos clones: {}",
+                p.display()
+            ));
+        }
+        let mut prefs = Preferencias::ler(dados)?;
+        prefs.pasta_clones = Some(p.clone());
+        prefs.gravar(dados)?;
+        Ok(p)
+    })
 }
 
 /// Onde vale um token: o host inteiro (`caminho` vazio) ou só um repositório.
@@ -95,9 +97,30 @@ pub fn apagar_token(chaveiro: &dyn Chaveiro, alvo: &AlvoToken) -> Result<(), Str
     chaveiro.apagar(&alvo.conta()?)
 }
 
-/// O token do alvo mudou: o último teste da seção Acessos deixa de valer.
-fn esquecer_teste(alvo: &AlvoToken) -> Result<(), String> {
-    crate::acessos::esquecer_teste(&dados()?, &alvo.conta()?)
+/// Guarda o token do alvo (a tela e o `cba admin acesso token`): o último teste
+/// deixa de valer e as telas abertas são avisadas.
+pub fn guardar_token(
+    dados: &DiretorioDados,
+    chaveiro: &dyn Chaveiro,
+    alvo: &AlvoToken,
+    token: &str,
+) -> Result<(), String> {
+    salvar_token(chaveiro, alvo, token)?;
+    crate::acessos::esquecer_teste(dados, &alvo.conta()?)?;
+    crate::acessos::avisar_telas(dados);
+    Ok(())
+}
+
+/// Apaga o token do alvo, com o mesmo esquecimento do teste e o aviso às telas.
+pub fn remover_token(
+    dados: &DiretorioDados,
+    chaveiro: &dyn Chaveiro,
+    alvo: &AlvoToken,
+) -> Result<(), String> {
+    apagar_token(chaveiro, alvo)?;
+    crate::acessos::esquecer_teste(dados, &alvo.conta()?)?;
+    crate::acessos::avisar_telas(dados);
+    Ok(())
 }
 
 /// Para cada alvo, se há token guardado (nunca o token).
@@ -347,20 +370,22 @@ pub async fn definir_pasta_clones_app(pasta: String) -> Result<PathBuf, String> 
 
 #[tauri::command]
 pub async fn salvar_token_app(alvo: AlvoToken, token: String) -> Result<(), String> {
+    let dados = dados()?;
     bloqueante(move || {
-        salvar_token(Ferramentas::default().chaveiro.as_ref(), &alvo, &token)?;
-        esquecer_teste(&alvo)
+        guardar_token(
+            &dados,
+            Ferramentas::default().chaveiro.as_ref(),
+            &alvo,
+            &token,
+        )
     })
     .await
 }
 
 #[tauri::command]
 pub async fn apagar_token_app(alvo: AlvoToken) -> Result<(), String> {
-    bloqueante(move || {
-        apagar_token(Ferramentas::default().chaveiro.as_ref(), &alvo)?;
-        esquecer_teste(&alvo)
-    })
-    .await
+    let dados = dados()?;
+    bloqueante(move || remover_token(&dados, Ferramentas::default().chaveiro.as_ref(), &alvo)).await
 }
 
 #[tauri::command]

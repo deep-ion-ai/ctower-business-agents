@@ -1,0 +1,889 @@
+[
+  {
+    "nome": "cadastro mínimo, ainda conferindo",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [],
+        "tracker": null
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": "pendente",
+    "prontidao": "pendente",
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "neutro",
+        "titulo": "Nenhum repositório de código",
+        "texto": "Opcional: com o repositório, o app sabe de onde vem o código e qual branch usar.",
+        "acao": "Adicionar",
+        "aba": "codigo"
+      },
+      {
+        "id": "demandas",
+        "estado": "neutro",
+        "titulo": "Demandas não conectadas",
+        "texto": "Opcional: conecte o GitHub Issues, o GitLab Issues ou o Jira.",
+        "acao": "Conectar",
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "ok",
+        "titulo": "O que o agente lê",
+        "texto": "1 pasta; só as exclusões padrão (segredos, dependências, binários).",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "neutro",
+        "titulo": "Verificando o agente…",
+        "texto": "O app confere a configuração do Claude deste projeto.",
+        "acao": "Ver",
+        "aba": "agente"
+      }
+    ]
+  },
+  {
+    "nome": "tudo verde com código, Jira e destino em subpasta",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": true
+        },
+        {
+          "caminho": "/codigo/web",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [
+        "*.log"
+      ],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [
+          {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/faturamento",
+            "url_clone": "https://github.com/exemplo/faturamento.git",
+            "pasta": "/codigo/fat",
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          }
+        ],
+        "tracker": {
+          "kind": "jira",
+          "url": "https://jira.example.com",
+          "project_key": "FAT",
+          "jql": "",
+          "active_sprint_only": true,
+          "max_issues": 100,
+          "credential_cmd": "",
+          "config_file": "",
+          "epic_link_field": "",
+          "epic_name_field": "",
+          "sprint_field": "",
+          "type_map": {}
+        },
+        "docs": {
+          "modo": "subpasta",
+          "codigo": "github.com/exemplo/faturamento",
+          "subpasta": "/docs/negocio/"
+        }
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": {
+      "pronto": true
+    },
+    "prontidao": {
+      "integracoes": [
+        {
+          "titulo": "Código (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "ok",
+              "detalhe": "chaveiro",
+              "orientacao": null
+            },
+            {
+              "id": "acesso",
+              "rotulo": "Acesso",
+              "situacao": "ok",
+              "detalhe": null,
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Issues (Jira)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "ok",
+              "detalhe": "chaveiro",
+              "orientacao": null
+            },
+            {
+              "id": "acesso",
+              "rotulo": "Acesso",
+              "situacao": "ok",
+              "detalhe": null,
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Documentação (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "ok",
+              "detalhe": "chaveiro",
+              "orientacao": null
+            },
+            {
+              "id": "acesso",
+              "rotulo": "Acesso",
+              "situacao": "ok",
+              "detalhe": null,
+              "orientacao": null
+            }
+          ]
+        }
+      ]
+    },
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "ok",
+        "titulo": "Código acessível",
+        "texto": "1 repositório conferido ao abrir.",
+        "acao": "Ver repositórios",
+        "aba": "codigo"
+      },
+      {
+        "id": "demandas",
+        "estado": "ok",
+        "titulo": "Demandas conectadas",
+        "texto": "Jira FAT",
+        "acao": "Ver",
+        "aba": "codigo"
+      },
+      {
+        "id": "docs",
+        "estado": "ok",
+        "titulo": "Destino da documentação acessível",
+        "texto": "docs/negocio em GitHub exemplo/faturamento",
+        "acao": "Ver",
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "ok",
+        "titulo": "O que o agente lê",
+        "texto": "2 pastas; 1 exclusão sua.",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "ok",
+        "titulo": "Agente preparado",
+        "texto": "Ferramentas do app conectadas ao Claude e avisos automáticos ligados.",
+        "acao": "Ver",
+        "aba": "agente"
+      }
+    ]
+  },
+  {
+    "nome": "conferências que falharam",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [
+          {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/faturamento",
+            "url_clone": "https://github.com/exemplo/faturamento.git",
+            "pasta": null,
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          },
+          {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/web",
+            "url_clone": "https://github.com/exemplo/web.git",
+            "pasta": null,
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          }
+        ],
+        "tracker": {
+          "kind": "github",
+          "repo": "exemplo/faturamento"
+        },
+        "docs": {
+          "modo": "repositorio",
+          "repositorio": {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/docs",
+            "url_clone": "https://github.com/exemplo/docs.git",
+            "pasta": null,
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          }
+        }
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": "falhou",
+    "prontidao": "falhou",
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "neutro",
+        "titulo": "Não foi possível conferir o acesso ao código",
+        "texto": "Confira de novo na aba Código e demandas.",
+        "acao": "Ver repositórios",
+        "aba": "codigo"
+      },
+      {
+        "id": "demandas",
+        "estado": "neutro",
+        "titulo": "Conferindo as demandas…",
+        "texto": "GitHub Issues exemplo/faturamento",
+        "acao": "Ver",
+        "aba": "codigo"
+      },
+      {
+        "id": "docs",
+        "estado": "neutro",
+        "titulo": "Não foi possível conferir o destino da documentação",
+        "texto": "GitHub exemplo/docs",
+        "acao": "Ver",
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "ok",
+        "titulo": "O que o agente lê",
+        "texto": "1 pasta; só as exclusões padrão (segredos, dependências, binários).",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "neutro",
+        "titulo": "Não foi possível verificar o agente",
+        "texto": "Veja os detalhes na aba Agente.",
+        "acao": "Ver",
+        "aba": "agente"
+      }
+    ]
+  },
+  {
+    "nome": "token do host recusado",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [
+        "a",
+        "b"
+      ],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [
+          {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/faturamento",
+            "url_clone": "https://github.com/exemplo/faturamento.git",
+            "pasta": null,
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          },
+          {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/web",
+            "url_clone": "https://github.com/exemplo/web.git",
+            "pasta": null,
+            "branch": "",
+            "token": "proprio",
+            "comando_credencial": ""
+          }
+        ],
+        "tracker": {
+          "kind": "github",
+          "repo": "exemplo/faturamento"
+        },
+        "docs": {
+          "modo": "repositorio",
+          "repositorio": {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/docs",
+            "url_clone": "https://github.com/exemplo/docs.git",
+            "pasta": null,
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          },
+          "subpasta": "negocio"
+        }
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": {
+      "pronto": true
+    },
+    "prontidao": {
+      "integracoes": [
+        {
+          "titulo": "Código (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "ok",
+              "detalhe": null,
+              "orientacao": null
+            },
+            {
+              "id": "token",
+              "rotulo": "Token",
+              "situacao": "falhou",
+              "detalhe": "recusado pela API",
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Código (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "ok",
+              "detalhe": null,
+              "orientacao": null
+            },
+            {
+              "id": "acesso",
+              "rotulo": "Acesso de leitura",
+              "situacao": "falhou",
+              "detalhe": "sem permissão",
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Issues (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "falhou",
+              "detalhe": "",
+              "orientacao": null
+            },
+            {
+              "id": "acesso",
+              "rotulo": "Acesso",
+              "situacao": "pulado",
+              "detalhe": null,
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Documentação (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "falhou",
+              "detalhe": "não encontrada",
+              "orientacao": null
+            }
+          ]
+        }
+      ]
+    },
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "problema",
+        "titulo": "O token de github.com foi recusado",
+        "texto": "exemplo/faturamento: Token: recusado pela API.",
+        "acao": "Abrir Acessos",
+        "aba": "codigo",
+        "acessos": true
+      },
+      {
+        "id": "demandas",
+        "estado": "problema",
+        "titulo": "As demandas não estão acessíveis",
+        "texto": "GitHub Issues exemplo/faturamento: Credencial.",
+        "acao": "Abrir Acessos",
+        "acessos": true,
+        "aba": "codigo"
+      },
+      {
+        "id": "docs",
+        "estado": "problema",
+        "titulo": "O destino da documentação não está acessível",
+        "texto": "negocio em GitHub exemplo/docs: Credencial: não encontrada.",
+        "acao": "Abrir Acessos",
+        "acessos": true,
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "ok",
+        "titulo": "O que o agente lê",
+        "texto": "1 pasta; 2 exclusões suas.",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "ok",
+        "titulo": "Agente preparado",
+        "texto": "Ferramentas do app conectadas ao Claude e avisos automáticos ligados.",
+        "acao": "Ver",
+        "aba": "agente"
+      }
+    ]
+  },
+  {
+    "nome": "repositórios sem acesso, pastas sumidas e agente por preparar",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": false
+        },
+        {
+          "caminho": "/codigo/web",
+          "prefixo": null,
+          "existe": false
+        },
+        {
+          "caminho": "/codigo/api",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [
+          {
+            "forja": "gitlab",
+            "host": "gitlab.example.com",
+            "caminho": "grupo/fat",
+            "url_clone": "https://gitlab.example.com/grupo/fat.git",
+            "pasta": null,
+            "branch": "",
+            "token": "proprio",
+            "comando_credencial": ""
+          },
+          {
+            "forja": "gitlab",
+            "host": "gitlab.example.com",
+            "caminho": "grupo/web",
+            "url_clone": "https://gitlab.example.com/grupo/web.git",
+            "pasta": null,
+            "branch": "",
+            "token": "comando",
+            "comando_credencial": "pass show x"
+          }
+        ],
+        "tracker": {
+          "kind": "gitlab",
+          "host": "gitlab.example.com",
+          "path": "grupo/fat",
+          "clone_url": "",
+          "credential_cmd": "pass show gitlab"
+        },
+        "docs": {
+          "modo": "subpasta",
+          "codigo": "gitlab.example.com/grupo/outro",
+          "subpasta": "docs"
+        }
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": {
+      "pronto": false
+    },
+    "prontidao": {
+      "integracoes": [
+        {
+          "titulo": "Código (GitLab)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "ok",
+              "detalhe": null,
+              "orientacao": null
+            },
+            {
+              "id": "acesso",
+              "rotulo": "Acesso",
+              "situacao": "falhou",
+              "detalhe": "403",
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Código (GitLab)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "falhou",
+              "detalhe": "comando saiu com 1",
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Issues (GitLab)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "falhou",
+              "detalhe": "comando saiu com 1",
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Documentação (GitLab)",
+          "passos": [
+            {
+              "id": "repositorio",
+              "rotulo": "Repositório",
+              "situacao": "falhou",
+              "detalhe": "não encontrado",
+              "orientacao": null
+            }
+          ]
+        }
+      ]
+    },
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "problema",
+        "titulo": "2 repositórios estão sem acesso",
+        "texto": "grupo/fat: Acesso: 403.",
+        "acao": "Resolver",
+        "aba": "codigo",
+        "acessos": false
+      },
+      {
+        "id": "demandas",
+        "estado": "problema",
+        "titulo": "As demandas não estão acessíveis",
+        "texto": "GitLab Issues grupo/fat: Credencial: comando saiu com 1.",
+        "acao": "Resolver",
+        "aba": "codigo"
+      },
+      {
+        "id": "docs",
+        "estado": "problema",
+        "titulo": "O destino da documentação não está acessível",
+        "texto": "docs em gitlab.example.com/grupo/outro: Repositório: não encontrado.",
+        "acao": "Resolver",
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "problema",
+        "titulo": "2 pastas não existem mais",
+        "texto": "/codigo/fat: remova-a ou aponte a pasta nova.",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "problema",
+        "titulo": "Agente ainda não preparado",
+        "texto": "Sem o preparo, o agente não consegue registrar afirmações no documento.",
+        "acao": "Preparar",
+        "aba": "agente"
+      }
+    ]
+  },
+  {
+    "nome": "credencial global ausente sem recusa do token",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [
+        "x"
+      ],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [
+          {
+            "forja": "github",
+            "host": "github.com",
+            "caminho": "exemplo/faturamento",
+            "url_clone": "https://github.com/exemplo/faturamento.git",
+            "pasta": null,
+            "branch": "",
+            "token": "global",
+            "comando_credencial": ""
+          }
+        ],
+        "tracker": {
+          "kind": "jira",
+          "url": "https://jira.example.com",
+          "project_key": "FAT",
+          "jql": "",
+          "active_sprint_only": true,
+          "max_issues": 100,
+          "credential_cmd": "",
+          "config_file": "",
+          "epic_link_field": "",
+          "epic_name_field": "",
+          "sprint_field": "",
+          "type_map": {}
+        }
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": {
+      "pronto": true
+    },
+    "prontidao": {
+      "integracoes": [
+        {
+          "titulo": "Código (GitHub)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Token do GitHub",
+              "situacao": "falhou",
+              "detalhe": null,
+              "orientacao": null
+            }
+          ]
+        },
+        {
+          "titulo": "Issues (Jira)",
+          "passos": [
+            {
+              "id": "credencial",
+              "rotulo": "Credencial",
+              "situacao": "falhou",
+              "detalhe": "sem token",
+              "orientacao": null
+            }
+          ]
+        }
+      ]
+    },
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "problema",
+        "titulo": "Um repositório está sem acesso",
+        "texto": "exemplo/faturamento: Token do GitHub.",
+        "acao": "Abrir Acessos",
+        "aba": "codigo",
+        "acessos": true
+      },
+      {
+        "id": "demandas",
+        "estado": "problema",
+        "titulo": "As demandas não estão acessíveis",
+        "texto": "Jira FAT: Credencial: sem token.",
+        "acao": "Resolver",
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "ok",
+        "titulo": "O que o agente lê",
+        "texto": "1 pasta; 1 exclusão sua.",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "ok",
+        "titulo": "Agente preparado",
+        "texto": "Ferramentas do app conectadas ao Claude e avisos automáticos ligados.",
+        "acao": "Ver",
+        "aba": "agente"
+      }
+    ]
+  },
+  {
+    "nome": "prontidão incompleta: demandas e destino ainda sem resultado",
+    "projeto": {
+      "id": "faturamento",
+      "nome": "Faturamento",
+      "pastas": [
+        {
+          "caminho": "/codigo/fat",
+          "prefixo": null,
+          "existe": true
+        }
+      ],
+      "exclusoes": [],
+      "inclusoes": [],
+      "repositorios": {
+        "codigo": [],
+        "tracker": {
+          "kind": "jira",
+          "url": "https://jira.example.com",
+          "project_key": "FAT",
+          "jql": "",
+          "active_sprint_only": true,
+          "max_issues": 100,
+          "credential_cmd": "",
+          "config_file": "",
+          "epic_link_field": "",
+          "epic_name_field": "",
+          "sprint_field": "",
+          "type_map": {}
+        },
+        "docs": {
+          "modo": "subpasta",
+          "codigo": "github.com/exemplo/x",
+          "subpasta": "docs"
+        }
+      },
+      "ambienteTeste": null,
+      "mascararDemanda": true,
+      "atualizarCodigo": true
+    },
+    "ambiente": {
+      "pronto": true
+    },
+    "prontidao": {
+      "integracoes": []
+    },
+    "esperado": [
+      {
+        "id": "codigo",
+        "estado": "neutro",
+        "titulo": "Nenhum repositório de código",
+        "texto": "Opcional: com o repositório, o app sabe de onde vem o código e qual branch usar.",
+        "acao": "Adicionar",
+        "aba": "codigo"
+      },
+      {
+        "id": "demandas",
+        "estado": "neutro",
+        "titulo": "Conferindo as demandas…",
+        "texto": "Jira FAT",
+        "acao": "Ver",
+        "aba": "codigo"
+      },
+      {
+        "id": "docs",
+        "estado": "neutro",
+        "titulo": "Conferindo o destino da documentação…",
+        "texto": "docs em github.com/exemplo/x",
+        "acao": "Ver",
+        "aba": "codigo"
+      },
+      {
+        "id": "leitura",
+        "estado": "ok",
+        "titulo": "O que o agente lê",
+        "texto": "1 pasta; só as exclusões padrão (segredos, dependências, binários).",
+        "acao": "Ajustar",
+        "aba": "leitura"
+      },
+      {
+        "id": "agente",
+        "estado": "ok",
+        "titulo": "Agente preparado",
+        "texto": "Ferramentas do app conectadas ao Claude e avisos automáticos ligados.",
+        "acao": "Ver",
+        "aba": "agente"
+      }
+    ]
+  }
+]

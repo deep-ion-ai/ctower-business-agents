@@ -17,6 +17,7 @@ import type { Tela } from "./Navegacao";
 import { NovaAnalise } from "./NovaAnalise";
 import { NovaHistorias } from "./NovaHistorias";
 import { ModalNovoProjeto } from "./ModalNovoProjeto";
+import { BotaoAssistente } from "./AssistenteConfiguracao";
 import { NovaReuniao } from "./NovaReuniao";
 import {
   aguardaRevisao,
@@ -249,11 +250,14 @@ export function TelaInicio({
             titulo="Projetos"
             rotulo="Projetos"
             acoes={
-              inicio.base !== null && (
-                <button className="btn" type="button" onClick={() => setNovoProjeto(true)}>
-                  + Novo projeto
-                </button>
-              )
+              <>
+                {inicio.base !== null && (
+                  <button className="btn" type="button" onClick={() => setNovoProjeto(true)}>
+                    + Novo projeto
+                  </button>
+                )}
+                <BotaoAssistente motivo={{ motivo: "geral" }} rotulo="Configurar com o assistente" compacto />
+              </>
             }
           >
             {inicio.projetos.length === 0 ? (

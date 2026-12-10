@@ -678,7 +678,10 @@ export interface SituacaoProtecao {
   negadasPeloHook: string[];
 }
 
-/** Aviso da vigia do diário de eventos. */
+/**
+ * Aviso da vigia do diário de eventos. No diário do app (projeto `_app`, #493), a
+ * `mudanca` é uma das `MudancaDoApp` (`conexoes`, `projetos`, `configuracao`).
+ */
 export type AvisoAnalise =
   { tipo: "mudanca"; analise: string; mudanca: string; versao: number } | { tipo: "reinicio" };
 

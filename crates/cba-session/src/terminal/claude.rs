@@ -192,6 +192,54 @@ pub fn lancamento(
     )
 }
 
+/// Monta o comando do `claude` em `diretorio`, uma pasta fora dos projetos (o
+/// assistente de configuração, #498): não confere o preparo de projeto, só se o
+/// Claude Code está instalado.
+///
+/// Com o `claude.cmd` ou `.bat` (npm no Windows), o prompt inicial é adaptado para
+/// o que o `cmd.exe` aceita ([`prompt_para_lote`]) em vez de recusado: o prompt do
+/// assistente tem várias linhas.
+pub fn lancamento_na_pasta(
+    diretorio: &Path,
+    pedido: &PedidoClaude,
+    ambiente: &dyn Ambiente,
+) -> Result<Lancamento, ErroAbertura> {
+    let Some((claude, _)) = clientes::localizar_claude(ambiente) else {
+        return Err(ErroAbertura::ClaudeNaoEncontrado {
+            orientacao: clientes::orientacao::claude_code_instalar(ambiente.plataforma()),
+        });
+    };
+    let mut pedido = pedido.clone();
+    if e_lancador_de_lote(&claude) {
+        pedido.prompt_inicial = pedido.prompt_inicial.as_deref().map(prompt_para_lote);
+    }
+    montar(
+        &claude,
+        diretorio,
+        &pedido,
+        ambiente.plataforma(),
+        ambiente.var("PATH").as_deref(),
+        || uuid::Uuid::new_v4().to_string(),
+    )
+}
+
+/// O prompt numa linha só, sem o que o `cmd.exe` interpretaria: aspas duplas viram
+/// simples, `%` e `!` saem. Com espaço, o argumento vai entre aspas, onde
+/// `&|<>^()` são texto.
+pub fn prompt_para_lote(prompt: &str) -> String {
+    let linha = prompt
+        .replace('"', "'")
+        .replace(['%', '!'], "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if linha.contains([' ', '\t']) {
+        linha
+    } else {
+        linha.replace(['&', '|', '<', '>', '^', '(', ')'], "")
+    }
+}
+
 /// O que falta no ambiente, em frases curtas.
 pub fn pendencias(v: &Verificacao) -> Vec<String> {
     let mut lista = Vec::new();
@@ -530,6 +578,30 @@ mod tests {
         assert!(montar_cmd("100% certo").is_err());
         assert!(montar_cmd("diga \"oi\"").is_err());
         assert!(montar_cmd("linha um\nlinha dois").is_err());
+    }
+
+    #[test]
+    fn prompt_para_lote_passa_pelo_cmd() {
+        let montar_cmd = |prompt: &str| {
+            montar(
+                Path::new(r"C:\npm\claude.cmd"),
+                Path::new(r"C:\s"),
+                &PedidoClaude {
+                    prompt_inicial: Some(prompt_para_lote(prompt)),
+                    ..Default::default()
+                },
+                Plataforma::Windows,
+                None,
+                || "id".into(),
+            )
+        };
+        let longo = "Motivo: \"geral\"\n\nSituação: 100% pronto!\n  - a & b (c)";
+        assert_eq!(
+            prompt_para_lote(longo),
+            "Motivo: 'geral' Situação: 100 pronto - a & b (c)"
+        );
+        assert!(montar_cmd(longo).is_ok());
+        assert!(montar_cmd("a&b").is_ok());
     }
 
     #[test]

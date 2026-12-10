@@ -7,6 +7,7 @@
 //! | `mcp` | servidor MCP em stdio ([`cba_mcp`]) |
 //! | `hook <evento>` | lê o JSON do hook na entrada padrão e responde ([`cba_session::hooks`]) |
 //! | `fundo <tarefa> <sessao>` | retrato ou conferência do aviso de alteração, disparado pelo hook ([`cba_session::alteracoes`]) |
+//! | `admin <grupo> <ação> [opções]` | administração do app pela linha de comando ([`admin`], `docs/cli.md`) |
 //! | `--version` | imprime `cba <versão>` |
 //!
 //! Os modos de linha de comando não inicializam o Tauri nem a webview: o cliente de IA
@@ -29,14 +30,17 @@
 #![windows_subsystem = "windows"]
 
 mod acessos;
+mod admin;
 mod alteracoes;
 mod ambiente_teste;
 mod analise;
+mod assistente;
 mod base;
 mod cli;
 mod clones;
 mod cobertura;
 mod codigo_da_sessao;
+mod comando_terminal;
 mod conducao;
 mod conexoes;
 mod configuracoes;
@@ -70,10 +74,12 @@ mod repositorios;
 mod resumo;
 mod reunioes;
 mod revisao;
+mod saude;
 mod terminal;
 #[cfg(test)]
 mod teste_base;
 mod tokens;
+mod travado;
 mod vigia;
 mod vincular_issues;
 mod workflows;
@@ -83,8 +89,10 @@ fn main() {
     let modo = cli::Modo::dos_argumentos(&args);
     // As conexões das Configurações (#437) valem para a janela e para as
     // ferramentas do agente (servidor MCP): o catálogo as relê quando mudam.
-    if matches!(modo, cli::Modo::Janela | cli::Modo::Mcp)
-        && let Ok(dados) = cba_core::dados::DiretorioDados::padrao()
+    if matches!(
+        modo,
+        cli::Modo::Janela | cli::Modo::Mcp | cli::Modo::Admin(_)
+    ) && let Ok(dados) = cba_core::dados::DiretorioDados::padrao()
         && let Err(e) = conexoes::carregar(&dados)
     {
         eprintln!("conexões não carregadas: {e}");

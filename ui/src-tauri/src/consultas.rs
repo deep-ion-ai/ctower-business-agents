@@ -78,27 +78,29 @@ pub fn salvar_bancos(
     projeto: &str,
     ids: Vec<String>,
 ) -> Result<Vec<BancoDoProjeto>, String> {
-    let mut p = cadastrado(dados, projeto)?;
-    let lista = crate::conexoes::conexoes(dados)?;
-    let mut bancos: Vec<String> = Vec::new();
-    for id in ids {
-        let id = id.trim().to_owned();
-        let c = lista
-            .iter()
-            .find(|c| c.id == id)
-            .ok_or_else(|| format!("a conexão \"{id}\" não está cadastrada"))?;
-        if !de_banco(c) {
-            return Err(format!("a conexão \"{}\" não é de banco", c.nome));
+    crate::travado::alterar(dados, cba_core::eventos::Mudanca::Projetos, || {
+        let mut p = cadastrado(dados, projeto)?;
+        let lista = crate::conexoes::conexoes(dados)?;
+        let mut bancos: Vec<String> = Vec::new();
+        for id in ids {
+            let id = id.trim().to_owned();
+            let c = lista
+                .iter()
+                .find(|c| c.id == id)
+                .ok_or_else(|| format!("a conexão \"{id}\" não está cadastrada"))?;
+            if !de_banco(c) {
+                return Err(format!("a conexão \"{}\" não é de banco", c.nome));
+            }
+            if !bancos.contains(&id) {
+                bancos.push(id);
+            }
         }
-        if !bancos.contains(&id) {
-            bancos.push(id);
-        }
-    }
-    p.bancos = bancos;
-    Cadastro::em(dados.projetos())
-        .salvar(&p)
-        .map_err(|e| e.to_string())?;
-    Ok(p.bancos.iter().map(|id| vista(id, &lista)).collect())
+        p.bancos = bancos;
+        Cadastro::em(dados.projetos())
+            .salvar(&p)
+            .map_err(|e| e.to_string())?;
+        Ok(p.bancos.iter().map(|id| vista(id, &lista)).collect())
+    })
 }
 
 /// Quem decide: o usuário do sistema.
