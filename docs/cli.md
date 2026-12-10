@@ -1,6 +1,6 @@
 # `cba admin`: administrar o app pela linha de comando
 
-Tudo o que se configura nas telas do app (conexões, projetos, base, acessos) tem, ou vai ter, um comando `cba admin <grupo> <ação>`. Este guia é para quem automatiza: um agente de IA no terminal do analista, um script, ou o próprio analista. O épico é o #492; a fundação, a #493. Cada grupo acrescenta a sua seção no fim deste guia.
+Tudo o que se configura nas telas do app (cliente de IA, base, clones, textos, conexões, projetos e acessos) tem um comando `cba admin <grupo> <ação>`. Este guia é para quem automatiza: um agente de IA no terminal do analista, um script, ou o próprio analista. O épico é o #492; a fundação, a #493. Cada grupo tem a sua seção em [Grupos](#grupos).
 
 O CLI chama as mesmas funções que as telas chamam: a regra de negócio é uma só. Ele funciona com o app aberto ou fechado.
 
@@ -41,7 +41,7 @@ No Windows, o executável é do subsistema gráfico: num terminal, o prompt pode
   {"ok": false, "erro": {"codigo": "nao_encontrado", "mensagem": "a conexão \"x\" não está cadastrada"}}
   ```
 
-- **`erro.detalhes`** (opcional): dados estruturados do erro, para agir sem ler a mensagem. Hoje: os passos de um `conexao testar` que falhou, os projetos que usam uma conexão (`usos`) e as integrações de um `projeto repositorios prontidao` que falhou.
+- **`erro.detalhes`** (opcional): dados estruturados do erro, para agir sem ler a mensagem. Hoje: os passos de um `conexao testar` que falhou, os projetos que usam uma conexão (`usos`), as integrações de um `projeto repositorios prontidao` que falhou e a conferência da pasta recusada em `base configurar` e `base trocar`.
 - **Avisos** vão sempre para o stderr (`aviso: …`), nos dois modos. O stdout do `--json` tem só o objeto.
 - Os campos de `dados` usam os mesmos nomes das telas (camelCase: `diretorioDados`, `primeiroUsoConcluido`). A ordem das chaves não é garantida.
 - `--json` e `--help` valem em qualquer posição.

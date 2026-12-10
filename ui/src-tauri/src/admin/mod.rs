@@ -29,16 +29,11 @@ mod app;
 mod base;
 mod clones;
 mod conexao;
-mod projeto;
-mod textos;
-// Parte da API (valores repetidos, confirmação, credencial, códigos) só é usada
-// pelos grupos das #494 a #497; os testes daqui a exercitam.
-#[allow(dead_code)]
 pub mod credencial;
-#[allow(dead_code)]
+mod projeto;
 pub mod registro;
-#[allow(dead_code)]
 pub mod saida;
+mod textos;
 
 use std::io::{self, Write};
 
@@ -46,10 +41,8 @@ use cba_core::dados::DiretorioDados;
 use serde_json::json;
 
 pub use app::texto_da_situacao;
-#[allow(unused_imports)]
-pub use registro::{Acao, Argumento, Contexto, Credencial, Entrada, Grupo, Opcao};
-#[allow(unused_imports)]
-pub use saida::{Codigo, ErroAdmin, Resultado, Saida};
+pub use registro::{Acao, Contexto, Credencial, Entrada, Grupo};
+pub use saida::{ErroAdmin, Resultado, Saida};
 
 /// Grupos do `cba admin`, na ordem da ajuda. Cada sub-issue do épico #492
 /// acrescenta o seu.
